@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project XD Live</title>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-basic-dist-min@2.35.2/plotly-basic.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+/* Field-instrument dashboard: controls bar, three axis rows (signal | spectrum). */
+:root{
+  --bg:#F3F5F4; --surface:#FFFFFF; --ink:#16202A; --muted:#5B6873; --line:#D3DADE;
+  --accent:#2E5E8C; --x:#2E5E8C; --y:#2F7D4F; --z:#B4572E; --warn:#A8670E;
+  --f:system-ui,-apple-system,"Segoe UI",sans-serif; --mono:ui-monospace,Menlo,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#11171C; --surface:#18212A; --ink:#E6ECF0; --muted:#97A4AE; --line:#2E3A44;
+  --accent:#7FB0DE; --x:#7FB0DE; --y:#6CC28F; --z:#E39A6E; --warn:#E3A84E; color-scheme:dark;}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--f)}
+header{padding:14px 16px 8px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+h1{font-size:19px;margin:0}
+.ranges{display:flex;flex-wrap:wrap;gap:6px}
+.ranges button{font:inherit;font-size:13px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.ranges button.on{background:var(--accent);border-color:var(--accent);color:var(--surface);font-weight:600}
+.ranges button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.status{font:12px var(--mono);color:var(--muted);padding:0 16px 8px}
+.auto{font-size:12.5px;color:var(--muted);align-self:center}
+.auto select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px 8px;margin-left:4px}
+.auto select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ranges button:disabled{opacity:.45;cursor:default}
+.mgbox{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--muted);padding:0 4px}
+.mgbox input{font:inherit;font-size:13px;width:64px;padding:4px 8px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);text-align:right}
+.mgbox input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mgbox.off{opacity:.45}
+/* calibration wizard */
+#calDlg{border:1px solid var(--line);border-radius:14px;padding:0;max-width:640px;width:calc(100% - 24px);color:var(--ink);background:var(--surface)}
+#calDlg::backdrop{background:rgba(22,32,42,.35)}
+.cal{padding:18px 20px 20px;font-size:14px}
+.cal h2{font-size:18px;margin:0 0 4px}.cal p{margin:6px 0;color:var(--muted)}
+.cal .now{font:13px ui-monospace,Menlo,monospace;background:var(--bg);border-radius:10px;padding:8px 10px;margin:10px 0}
+.cal table{border-collapse:collapse;width:100%;margin:8px 0;font-size:13px}
+.cal th,.cal td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left}
+.cal td.num{font-family:ui-monospace,Menlo,monospace;text-align:right}
+.cal tr.cur{background:#E8EFF6}
+.cal .ok{color:#2F7D4F;font-weight:600}.cal .warn{color:#B26A00;font-weight:600}.cal .bad{color:#C62828;font-weight:600}
+.cal .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.cal button{font:inherit;font-size:14px;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.cal button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.cal button:disabled{opacity:.45;cursor:default}
+.cal .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:8px 0}.cal .bar i{display:block;height:100%;width:0;background:var(--accent)}
+.cal .res{background:var(--bg);border-radius:10px;padding:10px 12px;margin-top:10px}
+.nodes{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;color:var(--muted)}
+.nodes a{color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+.nodes a.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.nodes a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tag{font:inherit;font-size:13px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:5px 11px;width:15.5em;max-width:60vw}
+.tag:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.since{font-size:12.5px;color:var(--muted);align-self:center;font-variant-numeric:tabular-nums}
+.since b{color:var(--ink)}
+.live{font:600 12.5px var(--f);padding:3px 10px;border-radius:999px;background:var(--line);color:var(--muted)}
+.live.on{background:#C62828;color:#fff}
+.live.on::before{content:"● "}
+.live.wait{background:var(--line);color:var(--ink)}
+.stats{display:flex;flex-wrap:wrap;gap:6px 22px;padding:0 16px 10px;font-size:13px;color:var(--muted)}
+.stats b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+/* node status cards (battery, GPS/time, SD, board) from xd-raw/_status/<node>.json */
+.nstat{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;padding:0 16px 12px}
+.nstat .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:13px;color:var(--muted);line-height:1.45}
+.nstat .card h3{margin:0 0 3px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+.nstat .big{font-size:18px;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums}
+.nstat b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.nstat .pill{font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;letter-spacing:.03em;text-transform:none}
+.pill.ok{background:#E3F1E8;color:#2F7D4F}.pill.warn{background:#FBEFD9;color:#8A5300}.pill.bad{background:#FBE2E2;color:#B3261E}.pill.off{background:#E9ECEE;color:#5B6873}
+.nstat .old{grid-column:1/-1;font-size:12px;color:#8A5300}
+.grid{display:grid;grid-template-columns:1.6fr 1fr;gap:10px;padding:0 12px 16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 6px 2px;min-width:0}
+.card h3{margin:2px 6px 0;font-size:12.5px;font-weight:600;color:var(--muted)}
+.plot{height:210px}
+@media (max-width:820px){.grid{grid-template-columns:1fr}.plot{height:190px}}
+.foot{padding:0 16px 22px;color:var(--muted);font-size:12px;max-width:900px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Project XD Live · <span id="node">S01</span></h1>
+  <div class="ranges" id="ranges" role="group" aria-label="Time range"></div>
+  <div class="ranges" id="scale" role="group" aria-label="Signal scale">
+    <button type="button" data-s="fixed">±2 g</button><button type="button" data-s="auto">Zoom (mg)</button>
+    <label class="mgbox" id="mgbox" title="Zoom range: type e.g. 1 for ±1 mg. Leave empty for automatic.">±<input id="mgIn" type="number" inputmode="decimal" min="0.01" step="any" placeholder="auto" aria-label="Zoom range in mg (empty = automatic)">mg</label>
+  </div>
+  <div class="ranges" id="spec" role="group" aria-label="Spectrum scale">
+    <button type="button" data-p="log">Spectrum log</button><button type="button" data-p="linear">Spectrum linear</button>
+  </div>
+  <div class="ranges" id="recgrp" role="group" aria-label="Recording window">
+    <button type="button" id="startBtn" title="Analyse only data from now on (older data stays stored, just ignored)">Start</button><button type="button" id="stopBtn" title="Freeze the window: data after this moment is ignored">Stop</button><button type="button" id="allBtn" title="Back to the normal time range">All data</button>
+    <label class="auto">Auto-stop <select id="autoSel" aria-label="Auto-stop after">
+      <option value="0">off</option><option value="1">1 min</option><option value="2">2 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="60">1 h</option><option value="120">2 h</option>
+    </select></label>
+    <span class="since" id="since" aria-live="polite"></span>
+  </div>
+  <div class="ranges" id="nodegrp" role="group" aria-label="Switch node">
+    <input id="nodeIn" class="tag" style="width:7em" list="nodeList" autocomplete="off" spellcheck="false" aria-label="Node" placeholder="node, e.g. S02">
+    <datalist id="nodeList"></datalist>
+    <button type="button" id="nodeBtn" title="Open this page for another node">Open node</button>
+  </div>
+  <div class="nodes" id="nodesbar" aria-live="polite"></div>
+  <div class="ranges" id="savegrp" role="group" aria-label="Save data">
+    <input id="tag" class="tag" type="text" autocomplete="off" spellcheck="false" placeholder="file name, e.g. step5_f5_v0.1" aria-label="File name">
+    <button type="button" id="saveBtn" title="Save the samples shown (Start→Stop window, or the time range) as CSV">Save CSV</button><button type="button" id="mseedBtn" title="Resample the samples shown onto an even 62.5 Hz UTC grid and save as MiniSEED (ObsPy, pyOMA)">Save MiniSEED</button><button type="button" id="calBtn" title="6-position gravity calibration with the live data (step 2)">Calibrate</button>
+  </div>
+  <span class="live" id="live" aria-live="polite">connecting…</span>
+</header>
+<div class="status" id="status">starting…</div>
+<div class="stats" id="stats"></div>
+<div class="nstat" id="nstat" aria-live="polite"></div>
+<div class="grid" id="grid"></div>
+<dialog id="calDlg" aria-labelledby="calTitle"><div class="cal">
+  <h2 id="calTitle">Calibrate <span id="calNode"></span> · 6 positions</h2>
+  <p>Gravity is the reference: each axis must read +1 g pointing straight up and −1 g pointing straight down.
+     Put the box on a firm table, point one axis up, keep it still and press <b>Measure</b> (30 s). Repeat for all 6.
+     The table does not need to be level: flipping on the same spot cancels its tilt.</p>
+  <div class="now" id="calNow">waiting for live data…</div>
+  <div class="bar"><i id="calBar"></i></div>
+  <table><thead><tr><th>Position</th><th>X (g)</th><th>Y (g)</th><th>Z (g)</th><th>still (mg sd)</th><th></th></tr></thead><tbody id="calRows"></tbody></table>
+  <div class="btns">
+    <button type="button" class="primary" id="calMeasure">Measure this position (30 s)</button>
+    <button type="button" id="calReset">Start over</button>
+    <button type="button" id="calClose">Close</button>
+  </div>
+  <div id="calRes"></div>
+</div></dialog>
+<div class="foot">
+  Signal: "±2 g" shows the acceleration itself in g (Z sits near +1 g because of gravity); "Zoom (mg)" applies a zero-phase 0.2 Hz high-pass (removes gravity, drift and slow tilt) and zooms in to see small vibrations; type a number in the ± mg box (e.g. 1 for ±1 mg) to fix the scale, or leave it empty for automatic. Peaks larger than the range run off the top and bottom. Long ranges show the min–max band of each pixel plus the mean line, so short shocks stay visible.
+  Spectrum: Welch average over the whole range (65 s pieces = 0.015 Hz resolution, linear detrend, Hann window, half overlap) in µg/√Hz; dashed line = ADXL355 datasheet noise 22.5 µg/√Hz; "Spectrum linear" shows peaks the way single-FFT plots do (tall peaks, floor flattened near zero); "Spectrum log" keeps weak modes and the noise floor visible; dotted line = 15 Hz, top of the mode search band (the chip's own filter cuts off near 15.6 Hz). Labels = up to 5 peaks in 0.3–15 Hz at least 3× above the local floor, refined between bins. A peak is a candidate mode: check it shows on every node and stays put across recordings.
+  Start / Stop: Start analyses only data from that moment (older data stays stored, just ignored); Stop freezes the window so you can read the result; Auto-stop stops by itself after the chosen time; All data goes back to the normal time range. While a window is set, the range buttons are ignored. The first 65 s use 16 s spectrum pieces (0.06 Hz), then 65 s pieces (0.015 Hz). The window is kept per node across reloads.
+  Save CSV: saves exactly the samples in view (the Start→Stop window, or the selected time range) in the same layout as the step 3/5 lab files (raw LSB x,y,z with #T timing lines), so step3_noise.py and step5_shaker.py read it unchanged. Type a name such as step5_f5_v0.1 so step5_shaker.py knows the frequency and Vpp; empty = node + time.
+  Tilt: angle of the box from vertical, from the gravity direction over the last 10 s; use it while adjusting the leveling feet (a few degrees is fine: xd_align.py rotates the axes exactly afterwards).
+  Save MiniSEED: the same samples resampled onto an even UTC grid (exactly 62.5 Hz on multiples of 16 ms, so every node lines up), in g, channels XD.S01..BN1/BN2/BNZ = X/Y/Z, 4096-byte float32 records. Sample times are cleaned first (the chip samples evenly; the stamps carry about ±1 ms of NTP wander); gaps are not bridged, each unbroken stretch becomes its own piece. Read with obspy.read("file.mseed").
+  LIVE: while this page is open it asks the node to also send its newest samples every 0.25 s (about 0.5–1 s behind); the 10-second blocks fill in the history.
+  Blocks are kept in this browser after the first download (one day of one node ≈ 86 MB). Times are Thailand time.
+</div>
+
+<script>
+const URL_ = "https://nwpuskqpyzlbjosqfwns.supabase.co/storage/v1";
+const KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im53cHVza3FweXpsYmpvc3Fmd25zIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMzNTM2ODcsImV4cCI6MjEwODkyOTY4N30.OVTio5RxzG6ByhSgCkMkJMd7ewPqrC4VVl61LwUNkZI";
+const BUCKET = "xd-raw";
+const NODE = new URLSearchParams(location.search).get("node") || "S01";
+// Step 2 sensitivity per sensor (X, Y, Z). Firmware v3.1 boards publish their own values
+// (typed on the board's setup page) to xd-raw/_nodes/<node>.json, which wins over this table;
+// this table is only the fallback for boards on older firmware.
+const CAL_TABLE = {
+  S01: [0.98903, 0.99305, 1.01354],
+  // S02: [x, y, z],
+};
+const NODE_BASE = NODE.split("/").pop();
+let CAL = CAL_TABLE[NODE_BASE] || [1, 1, 1];
+let CAL_OK = !!CAL_TABLE[NODE_BASE];
+let NODE_INFO = null;          // {node, cal, fw, session, ...} from the board itself (firmware v3.1+)
+let WEB_CAL = null;            // {cal, id, ...} saved by the calibration wizard (xd-raw/_cal/<node>.json)
+const H = {Authorization: "Bearer " + KEY, apikey: KEY};
+const RANGES = [["10 min",600],["30 min",1800],["1 hour",3600],["4 hours",14400],["6 hours",21600],["12 hours",43200],["1 day",86400]];
+const NSEG = 4096;                       // Welch piece, about 65 s at 62.7 Hz
+document.getElementById("node").textContent = NODE;
+
+let specMode = (()=>{ try { return localStorage.getItem("xd-spec") || "log"; } catch(e){ return "log"; } })();   // spectrum y-axis: log (noise floor, weak modes) or linear (peaks stand out)
+// ---- recording window: Start / Stop / Auto-stop (times in UTC µs, kept per node across reloads) ----
+const REC_KEY = "xd-rec-" + NODE;
+let rec = (()=>{ try { const r = JSON.parse(localStorage.getItem(REC_KEY)); if(r && typeof r==="object") return {start:r.start||null, stop:r.stop||null, auto:+r.auto||0}; } catch(e){} return {start:null, stop:null, auto:0}; })();
+const saveRec = () => { try{ localStorage.setItem(REC_KEY, JSON.stringify(rec)); }catch(e){} };
+const recEnd = () => rec.start ? (rec.stop || (rec.auto ? rec.start + rec.auto*60e6 : null)) : null;   // null = still open
+const recRunning = () => !!rec.start && (recEnd()===null || Date.now()*1000 < recEnd());
+let scaleMode = (()=>{ try { return localStorage.getItem("xd-scale") || "fixed"; } catch(e){ return "fixed"; } })();
+// Zoom (mg) range typed by the user: ±zoomMg mg, 0 = automatic (fit the data)
+let zoomMg = (()=>{ try { const v = parseFloat(localStorage.getItem("xd-zoom-mg")); return v > 0 ? v : 0; } catch(e){ return 0; } })();
+let rangeI = (()=>{ try { const i = RANGES.findIndex(r=>r[1]===+localStorage.getItem("xd-range-s")); return i<0 ? 0 : i; } catch(e){ return 0; } })();   // saved by seconds, so adding buttons never shifts it
+const blocks = new Map();                // key -> {utc: Float64Array (µs), g: Float32Array(n*3)}
+let approx = false, busy = false;
+const live = {t:[], g:[], last:0};      // live samples (µs, [x,y,z] g) newer than the stored blocks
+const setStatus = s => document.getElementById("status").textContent = s;
+
+// ---------- cache in IndexedDB (one copy of every block per browser) ----------
+let dbp = null;
+function db(){ if(!dbp) dbp = new Promise(res=>{ try{ const r=indexedDB.open("xd-cache",1); r.onupgradeneeded=()=>r.result.createObjectStore("b"); r.onsuccess=()=>res(r.result); r.onerror=()=>res(null);}catch(e){res(null)} }); return dbp; }
+async function cacheGet(k){ const d=await db(); if(!d) return null; return new Promise(r=>{ try{const q=d.transaction("b").objectStore("b").get(k); q.onsuccess=()=>r(q.result||null); q.onerror=()=>r(null);}catch(e){r(null)} }); }
+async function cachePut(k,v){ const d=await db(); if(!d) return; try{ d.transaction("b","readwrite").objectStore("b").put(v,k);}catch(e){} }
+
+// ---------- Supabase ----------
+async function list(prefix){
+  let out=[], off=0;
+  for(;;){
+    const r = await fetch(URL_+"/object/list/"+BUCKET,{method:"POST",headers:Object.assign({"Content-Type":"application/json"},H),
+      body:JSON.stringify({prefix, limit:1000, offset:off, sortBy:{column:"name",order:"asc"}})});
+    if(!r.ok) throw new Error("list "+r.status);
+    const p = await r.json(); out = out.concat(p);
+    if(p.length<1000) return out; off+=1000;
+  }
+}
+async function getBlock(path){
+  let buf = await cacheGet(path);
+  if(!buf){
+    const r = await fetch(URL_+"/object/"+BUCKET+"/"+path,{headers:H});
+    if(!r.ok) throw new Error("get "+r.status);
+    buf = await r.arrayBuffer(); cachePut(path, buf);
+  }
+  return buf;
+}
+function parse(buf, createdUs){
+  const v = new DataView(buf), magic = v.getUint32(0,true);
+  if(magic!==0x58440002 && magic!==0x58440003) return null;          // skip fake-data tests
+  const n = v.getUint32(8,true), hdr = magic===0x58440003 ? 40 : 32;
+  const code = (v.getUint32(28,true)>>8)&3, lsb = 256000/(1<<(Math.max(code,1)-1));   // ±2 / ±4 / ±8 g
+  let utc0 = magic===0x58440003 ? Number(v.getBigInt64(32,true)) : 0;
+  const lastDt = v.getUint32(hdr+16*(n-1)+12,true);
+  if(utc0<=0){ utc0 = createdUs - lastDt - 1e6; approx = true; }   // no internet time: use upload time
+  const utc = new Float64Array(n), g = new Float32Array(n*3);
+  for(let i=0;i<n;i++){ const o=hdr+16*i;
+    utc[i]=utc0+v.getUint32(o+12,true);
+    g[3*i]=v.getInt32(o,true)/lsb/CAL[0]; g[3*i+1]=v.getInt32(o+4,true)/lsb/CAL[1]; g[3*i+2]=v.getInt32(o+8,true)/lsb/CAL[2]; }
+  return {utc, g};
+}
+
+const meta = new Map();   // session -> {objs, newest, listed}
+async function refresh(){
+  if(busy) return; busy = true;
+  try{
+    const W = RANGES[rangeI][1], now = Date.now()*1000;
+    const folders = (await list(NODE+"/")).filter(f=>f.id==null && !f.name.startsWith("boot"));
+    for(const f of folders){
+      const m = meta.get(f.name);
+      if(!m || now-m.newest<300e6 || Date.now()-m.listed>60000){
+        const objs = (await list(NODE+"/"+f.name+"/")).filter(o=>o.name.endsWith(".bin"));
+        const newest = Math.max(0,...objs.map(o=>Date.parse(o.created_at)*1000));
+        meta.set(f.name,{objs,newest,listed:Date.now()});
+      }
+    }
+    const newestAll = Math.max(0,...[...meta.values()].map(m=>m.newest));
+    let horizon = (newestAll || now) - (W+900)*1e6; const todo = [];
+    if(rec.start) horizon = Math.min(horizon, rec.start - 900e6);           // keep the whole Start→Stop window loaded      // the range ends at the newest data, even if the node is off
+    for(const [s,m] of meta) for(const o of m.objs){
+      const key = s+"/"+o.name, cu = Date.parse(o.created_at)*1000;
+      if(cu>=horizon && !blocks.has(key)) todo.push([cu,key]);
+    }
+    todo.sort((a,b)=>b[0]-a[0]);                     // newest first
+    let done = 0;
+    for(let i=0;i<todo.length;i+=16){
+      const part = todo.slice(i,i+16);
+      const bufs = await Promise.all(part.map(([cu,key])=>getBlock(NODE+"/"+key).then(b=>[cu,key,b])));
+      for(const [cu,key,b] of bufs){ const p=parse(b,cu); blocks.set(key, p || {utc:new Float64Array(0),g:new Float32Array(0)}); done++; }
+      setStatus("loading "+done+"/"+todo.length+" blocks…");
+      if(i===0 || i%160===0) draw();
+    }
+    // forget blocks older than 1 day + 1 h
+    let newestT = 0; for(const b of blocks.values()) if(b.utc.length) newestT=Math.max(newestT,b.utc[b.utc.length-1]);
+    for(const [k,b] of blocks) if(b.utc.length && b.utc[b.utc.length-1] < newestT-(86400+3600)*1e6) blocks.delete(k);
+    const newestUp = Math.max(0,...[...meta.values()].map(m=>m.newest));
+    setStatus(meta.size+" recordings · newest upload "+Math.max(0,Math.round((now-newestUp)/1e6))+" s ago · refreshes every 10 s");
+    draw();
+  }catch(e){ setStatus("cannot reach Supabase ("+e.message+"), retrying…"); }
+  busy = false;
+}
+
+// ---------- live feed (Supabase Realtime) ----------
+const liveEl = document.getElementById("live");
+function onLive(p){
+  if(!p || !p.d || !p.u0) return;                        // u0 = 0 means the node has no internet time yet
+  const lsb = p.lsb || 256000;
+  for(let i=0;i<p.d.length;i++){
+    const t = p.u0 + p.d[i];
+    if(t <= live.last) continue;
+    live.t.push(t); live.g.push([p.x[i]/lsb/CAL[0], p.y[i]/lsb/CAL[1], p.z[i]/lsb/CAL[2]]);
+    calFeed(t, p.x[i]/lsb, p.y[i]/lsb, p.z[i]/lsb);        // uncalibrated g for the calibration wizard
+    live.last = t;
+  }
+  const cut = live.last - 15*60e6;                       // keep 15 min
+  let k=0; while(k<live.t.length && live.t[k]<cut) k++;
+  if(k){ live.t.splice(0,k); live.g.splice(0,k); }
+  liveDirty = true;
+}
+let liveDirty = false;
+try{
+  const sb = supabase.createClient(URL_.replace("/storage/v1",""), KEY);
+  sb.channel("xd-live-"+NODE).on("broadcast",{event:"samples"},m=>onLive(m.payload))
+    .subscribe(st=>{ if(st==="SUBSCRIBED") liveEl.textContent="waiting for node…"; });
+}catch(e){ liveEl.textContent = "live off ("+e.message+")"; }
+// ---------- calibration wizard (6-position gravity, same maths as adxl355_cal6.ino) ----------
+// Result goes to xd-raw/_cal/<node>.json = {cal:[Sx,Sy,Sz], id:<unix s>, ...}. This page uses it at once;
+// firmware v3.18+ reads it within a minute, stores it on the board and reports it back in _nodes/<node>.json.
+const CAL_POS = ["+X","-X","+Y","-Y","+Z","-Z"];
+const CAL_KEY = "xd-cal-" + NODE;
+let calM = (()=>{ try { return JSON.parse(localStorage.getItem(CAL_KEY)) || {}; } catch(e){ return {}; } })();   // pos -> {m:[x,y,z], sd, tilt, t}
+let calRecent = [];                  // last ~3 s of uncalibrated samples, for the "now" read-out
+let calRun = null;                   // {pos, t0, n, s:[..], q:[..]} while measuring
+let calCheck = null;                 // tilted check measurement
+const CAL_SECS = 30, CAL_MAX_SD_MG = 3, CAL_MAX_TILT = 6;
+function calFeed(t, x, y, z){
+  calRecent.push([t,x,y,z]); const cut = t - 3e6; let k=0; while(k<calRecent.length && calRecent[k][0]<cut) k++; if(k) calRecent.splice(0,k);
+  for (const r of [calRun, calCheck]) if (r && t >= r.t0) { r.n++; for(let a=0;a<3;a++){ const v=[x,y,z][a]; r.s[a]+=v; r.q[a]+=v*v; } r.last = t; }
+}
+function calStats(r){ const m=r.s.map(v=>v/r.n), sd=r.q.map((v,a)=>Math.sqrt(Math.max(0,v/r.n-m[a]*m[a]))*1000); return {m, sd:Math.max(...sd)}; }
+function calPose(m){ let a=0; for(let i=1;i<3;i++) if(Math.abs(m[i])>Math.abs(m[a])) a=i; return (m[a]>=0?"+":"-")+AX[a]; }
+function calTilt(m){ const a="XYZ".indexOf(calPose(m)[1]); const off=Math.hypot(...m.filter((_,i)=>i!==a)); return Math.atan2(off, Math.abs(m[a]))*180/Math.PI; }
+function calSave(){ try{ localStorage.setItem(CAL_KEY, JSON.stringify(calM)); }catch(e){} }
+function calResult(){
+  if (!CAL_POS.every(p=>calM[p])) return null;
+  // up = S·g·cos(tilt) + b, dn = −S·g·cos(tilt') + b. The tilt of each position is known from the other two
+  // axes, so it is taken out (a few iterations) instead of assuming the table was perfectly level.
+  let S=[1,1,1], b=[0,0,0];
+  for (let it=0; it<6; it++){
+    const nS=[], nb=[];
+    for (let a=0;a<3;a++){
+      const along = pos => { const m=calM[pos].m; let o=0; for(let k=0;k<3;k++) if(k!==a){ const v=(m[k]-b[k])/S[k]; o+=v*v; } return Math.sqrt(Math.max(0, 1-o)); };
+      const up=calM["+"+AX[a]].m[a], dn=calM["-"+AX[a]].m[a], cu=along("+"+AX[a]), cd=along("-"+AX[a]);
+      const s_=(up-dn)/(cu+cd); nS.push(s_); nb.push(up - s_*cu);
+    }
+    S=nS; b=nb;
+  }
+  return {S, B: b.map(v=>v*1000)};
+}
+const fmt = (v,d=4) => (v>=0?"+":"") + v.toFixed(d);
+function calPaint(){
+  document.getElementById("calNode").textContent = NODE_BASE;
+  const now = calRecent.length ? calRecent.reduce((acc,r)=>{ for(let a=0;a<3;a++) acc[a]+=r[a+1]/calRecent.length; return acc; },[0,0,0]) : null;
+  const fresh = calRecent.length && (Date.now()*1000 - calRecent[calRecent.length-1][0]) < 5e6;
+  const el = document.getElementById("calNow");
+  if (!fresh) el.innerHTML = "waiting for live data… (the node must be online and the LIVE label lit; it can take up to 20 s after opening the page)";
+  else el.innerHTML = `now: X ${fmt(now[0])} g · Y ${fmt(now[1])} g · Z ${fmt(now[2])} g → position <b>${calPose(now)}</b> up, ${calTilt(now).toFixed(1)}° off the axis` +
+    (calM[calPose(now)] ? " (already measured: measuring again replaces it)" : "");
+  const rows = CAL_POS.map(p=>{ const r=calM[p]; const cur = fresh && calPose(now)===p;
+    const q = !r ? "" : (r.sd>CAL_MAX_SD_MG ? `<span class="bad">moved, redo</span>` : r.tilt>CAL_MAX_TILT ? `<span class="warn">${r.tilt.toFixed(1)}° tilted</span>` : `<span class="ok">✓</span>`);
+    return `<tr class="${cur?"cur":""}"><td><b>${p}</b> up</td>` + (r ? r.m.map(v=>`<td class="num">${fmt(v,5)}</td>`).join("") + `<td class="num">${r.sd.toFixed(2)}</td>` : `<td></td><td></td><td></td><td></td>`) + `<td>${q}</td></tr>`; });
+  document.getElementById("calRows").innerHTML = rows.join("");
+  const mb = document.getElementById("calMeasure");
+  mb.disabled = !fresh || !!calRun || !!calCheck;
+  const bar = document.getElementById("calBar");
+  const run = calRun || calCheck;
+  bar.style.width = run ? Math.min(100, 100*((run.last||run.t0)-run.t0)/(run.secs*1e6)) + "%" : "0%";
+  mb.textContent = calRun ? `measuring ${calRun.pos} up… keep still` : "Measure this position (30 s)";
+  const res = calResult(), out = document.getElementById("calRes");
+  if (!res) { out.innerHTML = `<p>${CAL_POS.filter(p=>calM[p]).length} of 6 positions measured.</p>`; return; }
+  const bad = CAL_POS.some(p=>calM[p].sd>CAL_MAX_SD_MG), odd = res.S.some(v=>v<0.95||v>1.05);
+  const chk = calCheck && calCheck.done ? (()=>{ const st=calStats(calCheck); const before=Math.hypot(...st.m.map((v,a)=>v/CAL[a]))-1, after=Math.hypot(...st.m.map((v,a)=>(v-res.B[a]/1000)/res.S[a]))-1;
+      return `<p>Tilt check: |g| error ${(before*1000).toFixed(2)} mg with the calibration in use now → <b>${(after*1000).toFixed(2)} mg</b> with the new one ${Math.abs(after*1000)<=5?'<span class="ok">✓ (≤ 5 mg)</span>':'<span class="warn">(over 5 mg: redo the positions)</span>'}.</p>`; })() : "";
+  out.innerHTML = `<div class="res"><b>Result</b>
+    <table><thead><tr><th></th><th>X</th><th>Y</th><th>Z</th></tr></thead><tbody>
+    <tr><td>sensitivity S (new)</td>${res.S.map(v=>`<td class="num"><b>${v.toFixed(5)}</b></td>`).join("")}</tr>
+    <tr><td>in use now</td>${CAL.map(v=>`<td class="num">${(+v).toFixed(5)}</td>`).join("")}</tr>
+    <tr><td>offset (mg, info only)</td>${res.B.map(v=>`<td class="num">${fmt(v,2)}</td>`).join("")}</tr></tbody></table>
+    ${bad?'<p class="bad">A position moved during its 30 s: measure it again before applying.</p>':""}
+    ${odd?'<p class="warn">A sensitivity is more than 5 % from 1: check the positions were really up/down.</p>':""}
+    ${chk}
+    <div class="btns"><button type="button" class="primary" id="calApply" ${bad?"disabled":""}>Apply to ${NODE_BASE}</button>
+    <button type="button" id="calChk" ${calCheck&&!calCheck.done?"disabled":""}>Tilt check (10 s, any tilted position)</button></div>
+    <p id="calMsg">${calApplied || "Apply saves it for this node: this page uses it at once, and a board on firmware v3.18+ stores it by itself within a minute (older firmware: type the three S values on its settings page)."}</p></div>`;
+  document.getElementById("calApply").onclick = calApply;
+  document.getElementById("calChk").onclick = ()=>{ calCheck = {t0: Date.now()*1000, n:0, s:[0,0,0], q:[0,0,0], secs:10}; calPaint(); };
+}
+function calTick(){
+  const now = Date.now()*1000;
+  if (calRun && calRun.last && calRun.last - calRun.t0 >= CAL_SECS*1e6) {
+    const st = calStats(calRun);
+    calM[calRun.pos] = {m: st.m, sd: st.sd, tilt: calTilt(st.m), t: Date.now()}; calSave();
+    if (calPose(st.m) !== calRun.pos) delete calM[calRun.pos];   // box was turned during the measurement
+    calRun = null;
+  }
+  if (calCheck && !calCheck.done && calCheck.last && calCheck.last - calCheck.t0 >= 10e6) calCheck.done = true;
+  if ((calRun || (calCheck && !calCheck.done)) && now - ((calRun||calCheck).last || (calRun||calCheck).t0) > 8e6) {   // live data stopped
+    calRun = null; if (calCheck && !calCheck.done) calCheck = null;
+    document.getElementById("calNow").innerHTML = '<span class="bad">Live data stopped, measurement cancelled. Measure again when it is back.</span>';
+    return;
+  }
+  calPaint();
+}
+async function calApply(){
+  const res = calResult(); if (!res) return;
+  const msg = document.getElementById("calMsg");
+  const body = {node: NODE_BASE, cal: res.S.map(v=>+v.toFixed(5)), offset_mg: res.B.map(v=>+v.toFixed(3)),
+                id: Math.floor(Date.now()/1000), at: new Date().toISOString(), by: "web calibration wizard",
+                positions: Object.fromEntries(CAL_POS.map(p=>[p, {m: calM[p].m.map(v=>+v.toFixed(6)), sd_mg: +calM[p].sd.toFixed(3)}]))};
+  try {
+    const r = await fetch(URL_+"/object/"+BUCKET+"/_cal/"+NODE+".json", {method:"POST",
+      headers:Object.assign({"Content-Type":"application/json","x-upsert":"true","cache-control":"no-cache"},H), body: JSON.stringify(body)});
+    if (!r.ok) throw new Error("HTTP "+r.status);
+    CAL = body.cal; CAL_OK = true; WEB_CAL = body;
+    blocks.clear(); live.t.length = 0; live.g.length = 0; live.last = 0;   // re-read the data with the new scaling
+    calApplied = `<span class="ok">Applied ✓</span> ${body.cal.join(" / ")} saved for ${NODE_BASE}. The plots now use it. Firmware v3.18+ stores it on the board within a minute.`;
+    refresh();
+  } catch(e) { calApplied = `<span class="bad">Could not save (${e.message}).</span> Type the values on the board's settings page instead: ${body.cal.join(" / ")}`; }
+  calPaint();
+}
+let calTimer = null, calApplied = "";
+const calDlg = document.getElementById("calDlg");
+document.getElementById("calBtn").onclick = ()=>{ calDlg.showModal(); calPaint(); calTimer = setInterval(calTick, 250); };
+calDlg.addEventListener("close", ()=>{ clearInterval(calTimer); calRun = null; calCheck = null; });
+document.getElementById("calClose").onclick = ()=> calDlg.close();
+document.getElementById("calReset").onclick = ()=>{ if (confirm("Clear the measured positions?")) { calM = {}; calSave(); calCheck = null; calApplied = ""; calPaint(); } };
+document.getElementById("calMeasure").onclick = ()=>{
+  if (!calRecent.length) return;
+  const now = calRecent.reduce((acc,r)=>{ for(let a=0;a<3;a++) acc[a]+=r[a+1]/calRecent.length; return acc; },[0,0,0]);
+  calRun = {pos: calPose(now), t0: calRecent[calRecent.length-1][0] + 1, n:0, s:[0,0,0], q:[0,0,0], secs: CAL_SECS}; calPaint();
+};
+
+// ---------- node status: battery, GPS + time, SD card, board (firmware v3.11+ uploads it every 30 s) ----------
+const esc = v => String(v ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const pill = (cls, txt) => `<span class="pill ${cls}">${esc(txt)}</span>`;
+const ago = s => s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s/60)} min` : s < 172800 ? `${(s/3600).toFixed(1)} h` : `${Math.round(s/86400)} days`;
+async function loadStatus(){
+  const el = document.getElementById("nstat");
+  let st;
+  try {
+    const r = await fetch(URL_ + "/object/" + BUCKET + "/_status/" + NODE + ".json?t=" + Date.now(), {headers:H, cache:"no-store"});
+    if (r.status === 404 || r.status === 400) { el.innerHTML = `<div class="card">No status from ${esc(NODE_BASE)} yet (needs firmware v3.11 or newer; it uploads one every 30 s).</div>`; return; }
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    st = await r.json();
+  } catch(e) { return; }                                  // keep the last cards on a network hiccup
+  const age = Date.now()/1000 - (+st.t || 0);
+  const b = st.battery || {}, g = st.gps || {}, sd = st.sd || {}, bo = st.boot || {};
+  // battery
+  const lvl = b.level || "UNKNOWN";
+  const bcls = {OK:"ok", CHARGING:"ok", LOW:"warn", CRITICAL:"bad", NONE:"off"}[lvl] || "off";
+  const charge = {usb:"no battery reading (USB, or GPIO1 wire open)", charging:"charging", discharging:"discharging", steady:"steady", measuring:"measuring trend…"}[b.charge] || b.charge || "";
+  const bat = b.present === false
+    ? `<div class="big">—</div><div>${esc(charge)}${b.pin_mv != null ? ` · GPIO1 ${Math.round(b.pin_mv)} mV` : ""}</div>`
+    : `<div class="big">${b.v != null ? (+b.v).toFixed(2) + " V" : "—"}${b.pct >= 0 ? ` · ${b.pct} %` : ""}</div><div>${esc(charge)}${b.trend_min ? ` (${b.trend_mv >= 0 ? "+" : ""}${b.trend_mv} mV in ${b.trend_min} min)` : ""}</div>`;
+  const temp = b.temp_c != null ? `<div>pack <b>${(+b.temp_c).toFixed(1)} °C</b> (max ${(+b.temp_max_c).toFixed(1)}) ${b.temp_state && b.temp_state !== "ok" ? pill(b.temp_state === "none" ? "off" : "warn", b.temp_state) : ""}</div>` : "";
+  // GPS + time
+  const fix = g.fix > 0 || g.rmc_valid;
+  const gcls = fix ? "ok" : (g.sentences > 0 ? "warn" : "bad");
+  const gtxt = fix ? `fix · ${g.sats} sats` : (g.sentences > 0 ? `no fix · ${g.sats || 0} sats` : "no GPS data");
+  const src = {gps_pps:"GPS PPS (µs)", gps_holdover:"GPS holdover", internet:"internet (NTP)", none:"no time yet"}[g.time_source] || g.time_source || "?";
+  const gps = `<div class="big">${esc(src)}</div>` +
+    `<div>${g.sentences != null ? `${(+g.sentences).toLocaleString()} sentences` : ""}${g.pps ? ` · PPS ${(+g.pps).toLocaleString()}${g.pps_missing ? `, ${g.pps_missing} missed` : ""}` : " · no PPS yet"}</div>` +
+    (g.pps ? `<div>jitter <b>${(+g.pps_jitter_us).toFixed(2)} µs</b> · ESP clock ${(+g.esp_clock_ppm).toFixed(2)} ppm</div>` : "") +
+    (g.ntp_minus_gps_ms != null ? `<div>NTP − GPS <b>${(+g.ntp_minus_gps_ms).toFixed(1)} ms</b> (${(+g.ntp_minus_gps_min_ms).toFixed(1)} … ${(+g.ntp_minus_gps_max_ms).toFixed(1)})</div>` : "") +
+    (fix && (g.lat || g.lon) ? `<div>${(+g.lat).toFixed(3)}, ${(+g.lon).toFixed(3)} · GPS UTC ${esc(g.utc)}</div>` : (g.utc ? `<div>GPS clock ${esc(g.utc)} UTC</div>` : ""));
+  // SD
+  const scls = sd.mounted ? (sd.errors ? "warn" : "ok") : "bad";
+  const sdc = sd.mounted
+    ? `<div class="big">${(sd.free_mb/1024).toFixed(1)} GB free</div><div>of ${(sd.card_mb/1024).toFixed(1)} GB · <b>${(+sd.blocks).toLocaleString()}</b> blocks this session</div>` +
+      `<div>write ${(+sd.avg_write_ms).toFixed(0)} ms avg, ${(+sd.max_write_ms).toFixed(0)} max${sd.errors ? ` · <b>${sd.errors} errors</b>` : ""}${sd.skipped ? ` · ${sd.skipped} skipped` : ""}</div>`
+    : `<div class="big">not mounted</div><div>${sd.why ? esc(String(sd.why).replace(/_/g, " ")) : "check the card is fully in, and the 6-wire cable"}</div>`;
+  // board
+  const rcls = {brownout:"bad", crash:"bad", watchdog:"bad"}[bo.reset] ? "bad" : "ok";
+  const board = `<div class="big">${esc(st.fw || "?")}</div>` +
+    (bo.reset ? `<div>last start: ${pill(rcls, bo.reset.replace(/_/g, " "))}${bo.uptime_s != null ? ` · up ${ago(+bo.uptime_s)}` : ""}</div>` : "") +
+    (NODE_INFO && NODE_INFO.session ? `<div>session ${esc(NODE_INFO.session)}</div>` : "") +
+    `<div>calibration ${CAL.map(v => (+v).toFixed(4)).join(" / ")}${WEB_CAL ? " (web)" : ""}</div>`;
+  el.innerHTML =
+    (age > 120 ? `<div class="old">⚠ last status ${ago(age)} ago: the node may be off, asleep or offline. Values below are from then.</div>` : "") +
+    `<div class="card"><h3>Battery ${pill(bcls, lvl)}</h3>${bat}${temp}</div>` +
+    `<div class="card"><h3>GPS · time ${pill(gcls, gtxt)}</h3>${gps}</div>` +
+    `<div class="card"><h3>SD card ${pill(scls, sd.mounted ? (sd.errors ? "errors" : "recording") : "off")}</h3>${sdc}</div>` +
+    `<div class="card"><h3>Board ${pill(age > 120 ? "warn" : "ok", age > 120 ? "silent" : `updated ${ago(Math.max(0, age))} ago`)}</h3>${board}</div>`;
+}
+loadStatus(); setInterval(loadStatus, 15000);
+
+async function heartbeat(){                               // tell the node someone is watching (for the next 90 s)
+  try{
+    await fetch(URL_+"/object/"+BUCKET+"/_live/"+NODE+".json",{method:"POST",
+      headers:Object.assign({"Content-Type":"application/json","x-upsert":"true"},H),
+      body:JSON.stringify({until:Math.floor(Date.now()/1000)+90})});
+  }catch(e){}
+}
+heartbeat(); setInterval(heartbeat, 30000);
+setInterval(()=>{
+  const age = live.last ? (Date.now()*1000 - live.last)/1e6 : Infinity;
+  if(age < 6){ liveEl.className="live on"; liveEl.textContent="LIVE · "+age.toFixed(1)+" s behind"; }
+  else if(live.last){ liveEl.className="live wait"; liveEl.textContent="live paused ("+Math.round(age)+" s)"; }
+  else { liveEl.className="live wait"; liveEl.textContent="waiting for node (up to 20 s)…"; }
+}, 1000);
+setInterval(()=>{                                          // short ranges redraw 4x a second while live data arrives
+  if(liveDirty && (RANGES[rangeI][1] <= 3600 || recRunning()) && !document.hidden){ liveDirty=false; draw(); }
+}, 250);
+
+// ---------- analysis ----------
+function gather(W){
+  const parts = [...blocks.values()].filter(b=>b.utc.length);
+  let tb = 0; for(const b of parts) tb = Math.max(tb, b.utc[b.utc.length-1]);
+  let li = 0; while(li<live.t.length && live.t[li] <= tb + 5000) li++;          // live samples after the newest block
+  if(li < live.t.length){
+    const n = live.t.length-li, ut = new Float64Array(n), ug = new Float32Array(n*3);
+    for(let i=0;i<n;i++){ ut[i]=live.t[li+i]; ug[3*i]=live.g[li+i][0]; ug[3*i+1]=live.g[li+i][1]; ug[3*i+2]=live.g[li+i][2]; }
+    parts.push({utc:ut, g:ug});
+  }
+  if(!parts.length) return null;
+  const tEnd = recEnd() || Infinity;                                       // after Stop / auto-stop, later samples are ignored
+  let t1 = 0; for(const b of parts) for(let i=b.utc.length-1;i>=0;i--) if(b.utc[i]<=tEnd){ t1 = Math.max(t1, b.utc[i]); break; }
+  const t0 = rec.start ? rec.start : t1 - W*1e6;                           // with Start: the whole Start→Stop window, whatever the range button
+  const inWin = u => u>=t0 && u<=tEnd;
+  const sel = parts.filter(b=>b.utc[b.utc.length-1]>=t0 && b.utc[0]<=tEnd).sort((a,b)=>a.utc[0]-b.utc[0]);
+  let n=0; for(const b of sel) for(let i=0;i<b.utc.length;i++) if(inWin(b.utc[i])) n++;
+  if(!n) return null;
+  const t = new Float64Array(n), g = new Float32Array(n*3); let k=0;
+  for(const b of sel) for(let i=0;i<b.utc.length;i++) if(inWin(b.utc[i])){ t[k]=b.utc[i]; g[3*k]=b.g[3*i]; g[3*k+1]=b.g[3*i+1]; g[3*k+2]=b.g[3*i+2]; k++; }
+  return {t, g, t0, t1};
+}
+function fft(re, im){                                 // in-place radix-2
+  const n=re.length;
+  for(let i=1,j=0;i<n;i++){ let b=n>>1; for(;j&b;b>>=1) j^=b; j^=b; if(i<j){ [re[i],re[j]]=[re[j],re[i]]; [im[i],im[j]]=[im[j],im[i]]; } }
+  for(let len=2;len<=n;len<<=1){ const a=-2*Math.PI/len, wr=Math.cos(a), wi=Math.sin(a);
+    for(let i=0;i<n;i+=len){ let cr=1,ci=0;
+      for(let j=0;j<len/2;j++){ const ur=re[i+j],ui=im[i+j], xr=re[i+j+len/2]*cr-im[i+j+len/2]*ci, xi=re[i+j+len/2]*ci+im[i+j+len/2]*cr;
+        re[i+j]=ur+xr; im[i+j]=ui+xi; re[i+j+len/2]=ur-xr; im[i+j+len/2]=ui-xi; const nr=cr*wr-ci*wi; ci=cr*wi+ci*wr; cr=nr; } } }
+}
+// ===== spectrum analysis (for natural frequencies) =====
+const BAND = [0.3, 15];                   // search band for modes (Hz); ADXL355 at ODR 62.5 Hz cuts off near 15.6 Hz
+const HP_HZ = 0.2;                        // high-pass for the Zoom (mg) time plot only, removes drift and tilt
+function runsOf(t, fs){                   // split into unbroken stretches (gap > 3 samples = break)
+  const runs=[]; let s0=0;
+  for(let i=1;i<=t.length;i++){ if(i===t.length || t[i]-t[i-1]>3e6/fs){ runs.push([s0,i]); s0=i; } }
+  return runs;
+}
+function welch(t, g, fs, nseg=NSEG){
+  // Welch PSD: 4096-sample pieces (~65 s, 0.015 Hz bins), 50 % overlap,
+  // each piece: remove a straight-line trend (drift, slow tilt) -> periodic Hann window -> FFT -> |X|²,
+  // then average the pieces. Output is ASD in µg/√Hz (one-sided), same scaling as scipy.signal.welch.
+  const n=nseg, step=n/2, w=new Float64Array(n); let ws=0;
+  for(let i=0;i<n;i++){ w[i]=0.5-0.5*Math.cos(2*Math.PI*i/n); ws+=w[i]*w[i]; }   // periodic Hann (scipy default)
+  const xm=(n-1)/2; let sxx=0; for(let i=0;i<n;i++) sxx+=(i-xm)*(i-xm);
+  const acc=[new Float64Array(n/2+1),new Float64Array(n/2+1),new Float64Array(n/2+1)];
+  const re=new Float64Array(n), im=new Float64Array(n); let pieces=0;
+  for(const [a,b] of runsOf(t,fs)) for(let s=a;s+n<=b;s+=step){
+    for(let ax=0;ax<3;ax++){
+      let m=0, sxy=0;
+      for(let i=0;i<n;i++) m+=g[3*(s+i)+ax]; m/=n;
+      for(let i=0;i<n;i++) sxy+=(i-xm)*(g[3*(s+i)+ax]-m);
+      const slope=sxy/sxx;                                   // linear detrend
+      for(let i=0;i<n;i++){ re[i]=(g[3*(s+i)+ax]-m-slope*(i-xm))*w[i]; im[i]=0; }
+      fft(re,im); const A=acc[ax]; for(let f=0;f<=n/2;f++) A[f]+=re[f]*re[f]+im[f]*im[f];
+    }
+    pieces++;
+  }
+  if(!pieces) return null;
+  const f=[...Array(n/2+1)].map((_,i)=>i*fs/n);
+  const asd = acc.map(A=>Array.from(A,(v,i)=>{
+    const one = (i===0 || i===n/2) ? 1 : 2;                  // DC and Nyquist are not doubled
+    return Math.sqrt(v/pieces*one/(fs*ws))*1e6; }));
+  return {f, asd, pieces};
+}
+function findPeaks(f, a, maxN=5){
+  // Candidate modes: local maxima in BAND that stand at least 3x (ASD) above the local noise floor.
+  // Floor = running median over ±0.5 Hz, so a coloured floor (traffic, wind) is followed.
+  // Frequency is refined between bins by fitting a parabola to log(PSD) of the 3 top bins.
+  const df=f[1]-f[0], half=Math.max(3,Math.round(0.5/df));
+  const i0=Math.max(1,Math.ceil(BAND[0]/df)), i1=Math.min(f.length-2,Math.floor(BAND[1]/df));
+  const floor=new Float64Array(f.length);
+  for(let i=i0;i<=i1;i++){
+    const w=a.slice(Math.max(1,i-half), Math.min(f.length-1,i+half+1)).sort((x,y)=>x-y);
+    floor[i]=w[w.length>>1];
+  }
+  const cand=[];
+  for(let i=i0;i<=i1;i++){
+    if(a[i]>a[i-1] && a[i]>=a[i+1] && a[i]>=3*floor[i]){
+      const l=Math.log(a[i-1]**2), c=Math.log(a[i]**2), r=Math.log(a[i+1]**2), d=l-2*c+r;
+      const off = d<0 ? 0.5*(l-r)/d : 0;
+      cand.push({f:(i+off)*df, asd:a[i], snr:a[i]/floor[i]});
+    }
+  }
+  cand.sort((x,y)=>y.snr-x.snr);
+  const out=[];                                              // keep peaks at least 0.1 Hz apart
+  for(const c of cand){ if(out.every(o=>Math.abs(o.f-c.f)>=0.1)) out.push(c); if(out.length>=maxN) break; }
+  return out.sort((x,y)=>x.f-y.f);
+}
+function highpass(x, fs, fc){
+  // Zero-phase high-pass (2nd-order Butterworth run forward and backward = 4th order, no time shift).
+  // Ends are padded with an odd reflection so the start and end do not jump.
+  const n=x.length; if(n<8) return Float64Array.from(x, v=>v-x[0]);
+  const w0=2*Math.PI*fc/fs, al=Math.sin(w0)/(2*Math.SQRT1_2), c=Math.cos(w0), a0=1+al;
+  const b0=(1+c)/2/a0, b1=-(1+c)/a0, b2=b0, a1=-2*c/a0, a2=(1-al)/a0;
+  const pad=Math.min(n-1, Math.round(3*fs/fc));
+  const y=new Float64Array(n+2*pad);
+  for(let i=0;i<pad;i++) y[i]=2*x[0]-x[pad-i];
+  for(let i=0;i<n;i++) y[pad+i]=x[i];
+  for(let i=0;i<pad;i++) y[pad+n+i]=2*x[n-1]-x[n-2-i];
+  const pass=()=>{ let z1=0,z2=0; const x0=y[0];             // start from rest at the first value
+    for(let i=0;i<y.length;i++){ const v=y[i]-x0, o=b0*v+z1; z1=b1*v-a1*o+z2; z2=b2*v-a2*o; y[i]=o; } };
+  pass(); y.reverse(); pass(); y.reverse();
+  return y.subarray(pad, pad+n);
+}
+
+// ---------- drawing ----------
+const AX = ["X","Y","Z"], css = getComputedStyle(document.documentElement);
+const COL = [css.getPropertyValue("--x").trim(), css.getPropertyValue("--y").trim(), css.getPropertyValue("--z").trim()];
+const INK = css.getPropertyValue("--ink").trim(), LINE = css.getPropertyValue("--line").trim(), MUTED = css.getPropertyValue("--muted").trim();
+const grid = document.getElementById("grid");
+for(let k=0;k<3;k++){
+  grid.insertAdjacentHTML("beforeend",
+    `<div class="card"><h3 id="ht${k}">${AX[k]} acceleration</h3><div class="plot" id="pt${k}"></div></div>
+     <div class="card"><h3 id="hf${k}">${AX[k]} spectrum (µg/√Hz)</h3><div class="plot" id="pf${k}"></div></div>`);
+}
+const base = {margin:{l:58,r:10,t:6,b:30}, paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)",
+  font:{size:11,color:INK}, showlegend:false, xaxis:{gridcolor:LINE,zeroline:false}, yaxis:{gridcolor:LINE,zeroline:false}};
+const cfg = {displayModeBar:false, responsive:true};
+const fmtTime = us => new Date(us/1000+7*3600e3).toISOString().replace("T"," ").slice(0,19);   // Thailand time
+let specCache = {key:null, val:null};
+
+function specAxis(y, x){
+  // Same unit in both modes: amplitude spectral density in µg/√Hz. Only the axis scale changes.
+  // exponentformat "none" stops Plotly writing 1000 as "1k" (k would read as a unit prefix).
+  const common = {gridcolor:LINE, zeroline:false, exponentformat:"none", separatethousands:true,
+                  title:{text:"µg/√Hz", standoff:2}};
+  if(specMode==="linear"){
+    let top=0; for(let i=0;i<y.length;i++) if(x[i]>=BAND[0] && y[i]>top) top=y[i];   // tallest point above 0.3 Hz, so leftover drift near 0 Hz can't squash the plot
+    return Object.assign(common, {type:"linear", range:[0, 1.25*top]});                // headroom for the peak labels
+  }
+  let lo=Infinity, hi=0; for(const v of y){ if(v>0 && v<lo) lo=v; if(v>hi) hi=v; }
+  const r0=Math.log10(Math.max(1, lo*0.7)), r1=Math.log10(hi*3);                   // log axis range is given in powers of 10
+  const tv=[]; for(let e=Math.floor(r0); e<=Math.ceil(r1); e++) for(const m of (r1-r0 > 3 ? [1] : [1,2,5])){ const v=m*10**e; if(Math.log10(v)>=r0 && Math.log10(v)<=r1) tv.push(v); }
+  return Object.assign(common, {type:"log", range:[r0, r1], tickvals:tv, ticktext:tv.map(v=>v.toLocaleString("en-US"))});   // full numbers (200, 500), never a bare "2" or "5"
+}
+function draw(){
+  const [name,W] = RANGES[rangeI];
+  const d = gather(W);
+  paintRec(d ? d.t1 : null);
+  if(!d || d.t.length<20){
+    document.getElementById("stats").innerHTML = rec.start ? `<span>no data yet after Start (${fmtTime(rec.start)})…</span>` : "";
+    for(let k=0;k<3;k++){ Plotly.purge("pt"+k); Plotly.purge("pf"+k); document.getElementById("hf"+k).textContent=`${AX[k]} spectrum`; document.getElementById("ht"+k).textContent=`${AX[k]} acceleration`; }
+    return;
+  }
+  const {t,g,t0,t1} = d, n=t.length;
+  let dsum=0, dn=0; for(let i=1;i<n;i++){ const x=t[i]-t[i-1]; if(x<3e5/62.5*10 && x>0){ dsum+=x; dn++; } }
+  const fs = dn? 1e6/(dsum/dn) : 62.5;
+  document.getElementById("stats").innerHTML =
+    `<span>range <b>${rec.start ? (recRunning() ? "Start → now" : "Start → Stop") : name}</b></span><span>samples <b>${n.toLocaleString()}</b></span>`+
+    `<span>coverage <b>${Math.min(100,Math.round(n/((t1-t0)/1e6*fs)*100))} %</b></span><span>fs <b>${fs.toFixed(3)} Hz</b></span>`+
+    `<span>newest sample <b>${fmtTime(t1)}</b></span>`+
+    `<span>|a| = √(x²+y²+z²) <b>${(()=>{let s=0; const m=Math.min(n,630); for(let i=n-m;i<n;i++) s+=Math.hypot(g[3*i],g[3*i+1],g[3*i+2]); return (s/m).toFixed(4);})()} g</b> (last 10 s)</span>`+
+    `<span>tilt <b>${(()=>{ // from the gravity direction over the last 10 s: roll about X, pitch about Y, total off vertical
+      let x=0,y=0,z=0; const m=Math.min(n,630); for(let i=n-m;i<n;i++){ x+=g[3*i]; y+=g[3*i+1]; z+=g[3*i+2]; }
+      const d=180/Math.PI, roll=Math.atan2(y,z)*d, pitch=Math.atan2(-x,Math.hypot(y,z))*d, tot=Math.acos(z/Math.hypot(x,y,z))*d;
+      return `${tot.toFixed(2)}°</b> off vertical (roll ${roll>=0?"+":""}${roll.toFixed(2)}°, pitch ${pitch>=0?"+":""}${pitch.toFixed(2)}°)`; })()}</span>`+(approx?`<span>older v2 blocks timed by upload (± a few s)</span>`:"")+(CAL_OK?"":`<span>⚠ no step 2 calibration for ${NODE_BASE}: amplitudes uncorrected (±1–2 %)</span>`);
+  const xr = [fmtTime(t0), fmtTime(t1)];
+  for(let k=0;k<3;k++){
+    let mean=0; for(let i=0;i<n;i++) mean+=g[3*i+k]; mean/=n;
+    const fixed = scaleMode==="fixed";
+    // shown signal: raw g with gravity (±2 g), or mg after the zero-phase high-pass (Zoom), filtered per unbroken run
+    const sig = new Float64Array(n);
+    if(fixed){ for(let i=0;i<n;i++) sig[i]=g[3*i+k]; }
+    else for(const [a,b] of runsOf(t,fs)){ const x=new Float64Array(b-a); for(let i=a;i<b;i++) x[i-a]=g[3*i+k];
+      const yv=highpass(x,fs,HP_HZ); for(let i=a;i<b;i++) sig[i]=yv[i-a]*1000; }
+    let ss=0, mn=1e9, mx=-1e9; for(let i=0;i<n;i++){ const y=fixed?(sig[i]-mean)*1000:sig[i]; ss+=y*y; if(y<mn)mn=y; if(y>mx)mx=y; }
+    document.getElementById("ht"+k).textContent = (fixed ? `${AX[k]} acceleration (g, ±2 g scale)` : `${AX[k]} acceleration (mg, high-pass ${HP_HZ} Hz)`) + ` · mean ${mean>=0?"+":""}${mean.toFixed(4)} g · RMS ${Math.sqrt(ss/n).toFixed(3)} mg · peak-peak ${(mx-mn).toFixed(2)} mg`;
+    let traces;
+    if(n<=6000){
+      const xs=[], ys=[];
+      for(let i=0;i<n;i++){ if(i && t[i]-t[i-1]>3e6/fs){ xs.push(null); ys.push(null); } xs.push(fmtTime(t[i])); ys.push(sig[i]); }
+      traces=[{x:xs,y:ys,type:"scatter",mode:"lines",line:{width:1,color:COL[k]},hoverinfo:"x+y"}];
+    }else{
+      const NB=900, lo=new Array(NB).fill(null), hi=new Array(NB).fill(null), sum=new Float64Array(NB), cnt=new Uint32Array(NB);
+      for(let i=0;i<n;i++){ const b=Math.min(NB-1,Math.floor((t[i]-t0)/(t1-t0)*NB)); const y=sig[i];
+        if(lo[b]===null||y<lo[b]) lo[b]=y; if(hi[b]===null||y>hi[b]) hi[b]=y; sum[b]+=y; cnt[b]++; }
+      const xs=[...Array(NB)].map((_,b)=>fmtTime(t0+(b+0.5)*(t1-t0)/NB)), av=[...cnt].map((c,b)=>c?sum[b]/c:null);
+      const px=[], py=[]; let b=0;
+      while(b<NB){
+        if(!cnt[b]){ b++; continue; }
+        let e=b; while(e<NB && cnt[e]) e++;                    // one stretch with data: bins b..e-1
+        for(let j=b;j<e;j++){ px.push(xs[j]); py.push(hi[j]); }
+        for(let j=e-1;j>=b;j--){ px.push(xs[j]); py.push(lo[j]); }
+        px.push(null); py.push(null); b=e;
+      }
+      traces=[{x:px,y:py,type:"scatter",mode:"lines",line:{width:0},fill:"toself",fillcolor:COL[k]+"55",hoverinfo:"skip"},
+              {x:xs,y:av,type:"scatter",mode:"lines",line:{width:1,color:COL[k]},hoverinfo:"x+y",connectgaps:false}];
+    }
+    const ya = fixed ? {gridcolor:LINE,zeroline:true,zerolinecolor:LINE,range:[-2.2,2.2],tickvals:[-2,-1,0,1,2],fixedrange:true}
+             : zoomMg > 0 ? {gridcolor:LINE,zeroline:true,zerolinecolor:LINE,range:[-zoomMg,zoomMg],fixedrange:true,autorange:false}
+             : {gridcolor:LINE,zeroline:false,autorange:true};
+    Plotly.react("pt"+k, traces, Object.assign({}, base, {xaxis:{gridcolor:LINE,range:xr,type:"date"}, yaxis:ya}), cfg);
+  }
+  const every = recRunning() ? 2 : {600:2,1800:3,3600:5,14400:15,21600:20,43200:30,86400:60}[W];
+  const key = rangeI+":"+rec.start+":"+recEnd()+":"+Math.floor(t1/(every*1e6))+":"+Math.round(n/5000);
+  if(specCache.key!==key){
+    // 4096-sample pieces (65 s, 0.015 Hz) when there is enough data; right after Start fall back to 1024 (16 s, 0.06 Hz)
+    let v = welch(t,g,fs); if(!v){ v = welch(t,g,fs,1024); if(v) v.short = true; }
+    specCache = {key, val: v};
+  }
+  const sp = specCache.val;
+  for(let k=0;k<3;k++){
+    if(!sp){ document.getElementById("hf"+k).textContent=`${AX[k]} spectrum: needs 16 s of unbroken data`; Plotly.purge("pf"+k); continue; }
+    const f=sp.f, a=sp.asd[k], pk=findPeaks(f,a);
+    document.getElementById("hf"+k).textContent = `${AX[k]} spectrum (µg/√Hz, ${specMode} scale) · ${sp.pieces} pieces · Δf ${(sp.f[1]).toFixed(3)} Hz${sp.short?" (short; 0.015 Hz after 65 s)":""} · ` +
+      (pk.length ? "peaks " + pk.map(p=>`${p.f.toFixed(2)} Hz (${p.snr.toFixed(0)}×)`).join(", ") : `no clear peak in ${BAND[0]}–${BAND[1]} Hz`);
+    const x1=[], y1=[]; for(let i=1;i<f.length;i++){ x1.push(f[i]); y1.push(a[i]); }
+    Plotly.react("pf"+k, [
+      {x:x1,y:y1,type:"scatter",mode:"lines",line:{width:1,color:COL[k]},hovertemplate:"%{x:.2f} Hz<br>%{y:.1f} µg/√Hz<extra></extra>"},
+      {x:[0,31.3],y:[22.5,22.5],type:"scatter",mode:"lines",line:{width:1,dash:"dash",color:MUTED},hoverinfo:"skip"},
+      {x:pk.map(p=>p.f),y:pk.map(p=>p.asd),type:"scatter",mode:"markers+text",marker:{size:7,color:COL[k]},text:pk.map(p=>" "+p.f.toFixed(2)),textposition:"top center",hoverinfo:"skip"},
+      {x:[BAND[1],BAND[1]],y:specMode==="linear"?[0,1e9]:[1e-3,1e9],type:"scatter",mode:"lines",line:{width:1,dash:"dot",color:MUTED},hoverinfo:"skip"}
+    ], Object.assign({}, base, {xaxis:{gridcolor:LINE,range:[0,31.3],title:{text:k===2?"frequency (Hz)":"",standoff:4}},
+       yaxis: specAxis(y1, x1)}), cfg);
+  }
+}
+
+// ---------- controls ----------
+const rb = document.getElementById("ranges");
+RANGES.forEach(([lbl],i)=>{ const b=document.createElement("button"); b.type="button"; b.textContent=lbl;
+  b.addEventListener("click",()=>{ rangeI=i; try{localStorage.setItem("xd-range-s",RANGES[i][1])}catch(e){}; paintRanges(); draw(); refresh(); });
+  rb.appendChild(b); });
+function paintRanges(){ [...rb.children].forEach((b,i)=>{ b.classList.toggle("on",i===rangeI); b.setAttribute("aria-pressed",i===rangeI); }); }
+paintRanges();
+const sc = document.getElementById("scale");
+const mgIn = document.getElementById("mgIn"), mgBox = document.getElementById("mgbox");
+function paintScale(){
+  sc.querySelectorAll("button").forEach(b=>{ const on=b.dataset.s===scaleMode; b.classList.toggle("on",on); b.setAttribute("aria-pressed",on); });
+  mgBox.classList.toggle("off", scaleMode!=="auto");
+}
+sc.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{ scaleMode=b.dataset.s; try{localStorage.setItem("xd-scale",scaleMode)}catch(e){}; paintScale(); draw(); }));
+if (zoomMg > 0) mgIn.value = zoomMg;
+function setZoomMg(){
+  const v = parseFloat(mgIn.value);
+  zoomMg = v > 0 ? v : 0;
+  if (!(v > 0)) mgIn.value = "";
+  try { localStorage.setItem("xd-zoom-mg", zoomMg || ""); } catch(e){}
+  if (scaleMode !== "auto") { scaleMode = "auto"; try{localStorage.setItem("xd-scale",scaleMode)}catch(e){} }   // typing a range switches to Zoom
+  paintScale(); draw();
+}
+mgIn.addEventListener("change", setZoomMg);
+mgIn.addEventListener("keydown", e=>{ if (e.key==="Enter") { e.preventDefault(); mgIn.blur(); setZoomMg(); } });
+paintScale();
+const spb = document.getElementById("spec");
+function paintSpec(){ [...spb.children].forEach(b=>{ const on=b.dataset.p===specMode; b.classList.toggle("on",on); b.setAttribute("aria-pressed",on); }); }
+[...spb.children].forEach(b=>b.addEventListener("click",()=>{ specMode=b.dataset.p; try{localStorage.setItem("xd-spec",specMode)}catch(e){}; paintSpec(); draw(); }));
+paintSpec();
+const startBtn = document.getElementById("startBtn"), stopBtn = document.getElementById("stopBtn"), allBtn = document.getElementById("allBtn");
+const autoSel = document.getElementById("autoSel"), sinceEl = document.getElementById("since");
+const mmss = sec => `${Math.floor(sec/60)}:${String(Math.floor(sec%60)).padStart(2,"0")}`;
+let wasRunning = recRunning();
+function paintRec(){
+  const run = recRunning(), on = !!rec.start, nowUs = Date.now()*1000;
+  startBtn.classList.toggle("on", run); startBtn.setAttribute("aria-pressed", run);
+  stopBtn.disabled = !run;
+  allBtn.classList.toggle("on", !on); allBtn.setAttribute("aria-pressed", !on);
+  autoSel.value = String(rec.auto);
+  if(!on){ sinceEl.textContent = ""; return; }
+  const from = fmtTime(rec.start).slice(11);
+  if(run){
+    const left = recEnd() ? ` · auto-stop in <b>${mmss((recEnd()-nowUs)/1e6)}</b>` : "";
+    sinceEl.innerHTML = `recording since <b>${from}</b> · <b>${mmss((nowUs-rec.start)/1e6)}</b>${left}`;
+  } else {
+    const end = recEnd(), how = rec.stop ? "stopped" : "auto-stopped";
+    sinceEl.innerHTML = `<b>${from} → ${fmtTime(end).slice(11)}</b> · ${mmss((end-rec.start)/1e6)} · ${how}`;
+  }
+}
+setInterval(()=>{                                        // tick the clock; redraw once when the auto-stop time passes
+  paintRec();
+  const run = recRunning(); if(wasRunning && !run){ specCache = {key:null, val:null}; draw(); } wasRunning = run;
+}, 1000);
+function recChanged(){ saveRec(); wasRunning = recRunning(); specCache = {key:null, val:null}; paintRec(); draw(); }
+startBtn.addEventListener("click", ()=>{
+  // start = now, or the newest sample if the node's clock is ahead of this browser
+  let newest = 0; for(const b of blocks.values()) if(b.utc.length) newest = Math.max(newest, b.utc[b.utc.length-1]);
+  if(live.t.length) newest = Math.max(newest, live.t[live.t.length-1]);
+  rec.start = Math.max(Date.now()*1000, newest); rec.stop = null; recChanged();
+});
+stopBtn.addEventListener("click", ()=>{ if(recRunning()){ rec.stop = Date.now()*1000; recChanged(); } });
+allBtn.addEventListener("click", ()=>{ rec.start = null; rec.stop = null; recChanged(); });
+autoSel.addEventListener("change", ()=>{ rec.auto = +autoSel.value; recChanged(); });   // also applies to a recording already running
+paintRec();
+
+// ---------- Save CSV: the samples in view, in the same layout as the step 3/5 lab files ----------
+// raw LSB "x,y,z" lines + "#T,<sample index>,<µs since first sample>,NA" every 625 samples,
+// so step3_noise.py / step5_shaker.py read it unchanged (name it ..._f5_v0.1 for step 5).
+// Calibration is undone (raw = g × CAL × 256000) because those scripts apply CAL_SCALE themselves.
+function saveCsv(){
+  const d = gather(RANGES[rangeI][1]);
+  if(!d || d.t.length < 2){ setStatus("nothing to save yet: no samples in this window"); return; }
+  const {t, g} = d, n = t.length, LSB = 256000;
+  let dsum=0, dn=0; for(let i=1;i<n;i++){ const x=t[i]-t[i-1]; if(x>0 && x<48000){ dsum+=x; dn++; } }
+  const fs = dn ? 1e6/(dsum/dn) : 62.5;
+  const iso = us => new Date(us/1000).toISOString();
+  const out = [
+    "#RECORDED_AT," + fmtTime(t[0]),
+    "#SOURCE,Project XD Live web page," + NODE,
+    "#START",
+    "#FIRMWARE,xd_step6_cloud,v3",
+    "#SETTINGS,ODR_HZ=62.5,LPF_HZ=15.625,RANGE_G=2,LSB_PER_G=" + LSB,
+    "#WINDOW_UTC," + iso(t[0]) + "," + iso(t[n-1]),
+    "#WINDOW_TH," + fmtTime(t[0]) + "," + fmtTime(t[n-1]),
+    "#UTC0_US," + Math.round(t[0]),
+    "#FS_MEASURED," + fs.toFixed(4),
+    "#CAL_SCALE_UNDONE," + CAL.join(","),
+    "#FORMAT,x,y,z (raw LSB)"
+  ];
+  let gaps = 0;
+  for(let i=0;i<n;i++){
+    if(i && t[i]-t[i-1] > 3e6/fs){ gaps++; out.push("#GAP," + i + "," + ((t[i]-t[i-1])/1000).toFixed(1) + "_ms"); }
+    if(i % 625 === 0) out.push("#T," + i + "," + (Math.round(t[i]-t[0]) % 4294967296) + ",NA");
+    out.push(Math.round(g[3*i]*CAL[0]*LSB) + "," + Math.round(g[3*i+1]*CAL[1]*LSB) + "," + Math.round(g[3*i+2]*CAL[2]*LSB));
+  }
+  if((n-1) % 625) out.push("#T," + (n-1) + "," + (Math.round(t[n-1]-t[0]) % 4294967296) + ",NA");   // last tick, so fs uses the whole file
+  const tag = document.getElementById("tag").value.trim().replace(/\.csv$/i, "").replace(/[^A-Za-z0-9_.-]+/g, "_");
+  const stamp = fmtTime(t[0]).replace(/[-:]/g, "").replace(" ", "_") + "-" + fmtTime(t[n-1]).slice(11).replace(/:/g, "");
+  const name = NODE.replace(/\//g, "_") + "_" + (tag || stamp) + ".csv";
+  const url = URL.createObjectURL(new Blob([out.join("\n") + "\n"], {type:"text/csv"}));
+  const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 10000);
+  const sec = Math.round((t[n-1]-t[0])/1e6);
+  setStatus(`saved ${name} · ${n.toLocaleString()} samples · ${Math.floor(sec/60)}:${String(sec%60).padStart(2,"0")} · ${gaps} gap${gaps===1?"":"s"}` + (gaps ? " (marked #GAP in the file; step5_shaker.py assumes no gaps, so its frequency and amplitude will be off: pick a window without gaps)" : ""));
+}
+document.getElementById("saveBtn").addEventListener("click", saveCsv);
+
+// ---------- switch node: same page, ?node=<id> (each node keeps its own Start/Stop window) ----------
+// every node that has uploaded: boards on firmware v3.1+ announce themselves in _nodes/,
+// older ones are found from their data folders. Unnamed boards show as tests/NEW-xxxx.
+async function findNodes(){
+  const found = new Map();                       // key -> last seen (ms) or 0
+  const add = (k, t) => { if(k && !(found.get(k) >= t)) found.set(k, t || 0); };
+  const jsonKey = n => n.replace(/\.json$/, "");
+  try { for(const it of await list("_nodes/")) if(it.id && it.name.endsWith(".json")) add(jsonKey(it.name), Date.parse(it.updated_at || it.created_at || 0)); } catch(e) {}
+  try { for(const it of await list("_nodes/tests/")) if(it.id && it.name.endsWith(".json")) add("tests/" + jsonKey(it.name), Date.parse(it.updated_at || it.created_at || 0)); } catch(e) {}
+  try { for(const it of await list("")) if(!it.id && !/^(_live|_nodes|tests)$/.test(it.name)) add(it.name, 0); } catch(e) {}
+  try { for(const it of await list("tests/")) if(!it.id) add("tests/" + it.name, 0); } catch(e) {}
+  return [...found.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+(async () => {
+  const nodes = await findNodes();
+  if(!new URLSearchParams(location.search).get("node") && nodes.length && nodes[0][1] > 0 && nodes[0][0] !== NODE){
+    location.replace("?node=" + encodeURIComponent(nodes[0][0]).replace(/%2F/g, "/")); return;   // no node in the link: open the newest one
+  }
+  const bar = document.getElementById("nodesbar"), dl = document.getElementById("nodeList");
+  if(!nodes.length){ bar.textContent = ""; return; }
+  bar.append("Nodes: ");
+  for(const [k] of nodes){
+    const a = document.createElement("a"); a.textContent = k; a.href = "?node=" + encodeURIComponent(k).replace(/%2F/g, "/");
+    if(k === NODE){ a.className = "on"; a.setAttribute("aria-current", "page"); }
+    bar.append(a);
+    const o = document.createElement("option"); o.value = k; dl.appendChild(o);
+  }
+})();
+(() => {
+  const inp = document.getElementById("nodeIn"), dl = document.getElementById("nodeList");
+  inp.value = NODE;
+  const go = () => { const v = inp.value.trim().replace(/[^A-Za-z0-9_\/-]/g, ""); if(v && v !== NODE) location.search = "?node=" + encodeURIComponent(v).replace(/%2F/g, "/"); };
+  document.getElementById("nodeBtn").addEventListener("click", go);
+  inp.addEventListener("keydown", e => { if(e.key === "Enter") go(); });
+})();
+
+// ---------- Save MiniSEED: resample onto an even UTC grid, then write MiniSEED v2 ----------
+// 1) split at gaps; 2) clean the sample times: the ADXL355 samples evenly, the stamps carry
+//    ISR jitter and NTP wander (about ±1 ms), so time = straight-line fit + a 20-min moving
+//    average of what is left (follows slow temperature drift, removes the faster NTP wander);
+// 3) grid = exactly 62.5 Hz on multiples of 16 ms UTC, the same rule on every node;
+// 4) cubic (Keys) interpolation onto the grid, never across a gap;
+// 5) MiniSEED v2, 4096-byte records, float32 big-endian, channels BN1/BN2/BNZ (X/Y/Z, in g).
+const GRID_FS = 62.5, GRID_DT = 1e6 / GRID_FS;   // 16,000 µs
+function cleanTimes(t, a, b){                    // returns cleaned µs for samples a..b-1, plus fit stats
+  const n = b - a, t0 = t[a];
+  let sx=0, sy=0, sxx=0, sxy=0;
+  for(let i=0;i<n;i++){ const y=t[a+i]-t0; sx+=i; sy+=y; sxx+=i*i; sxy+=i*y; }
+  const slope = (n*sxy - sx*sy) / (n*sxx - sx*sx), icpt = (sy - slope*sx) / n;
+  const r = new Float64Array(n); for(let i=0;i<n;i++) r[i] = (t[a+i]-t0) - (icpt + slope*i);
+  const half = Math.round(10*60e6/slope);                         // ±10 min of samples
+  const cs = new Float64Array(n+1); for(let i=0;i<n;i++) cs[i+1] = cs[i] + r[i];
+  const tc = new Float64Array(n); let ss = 0;
+  for(let i=0;i<n;i++){
+    const lo=Math.max(0,i-half), hi=Math.min(n,i+half+1), sm=(cs[hi]-cs[lo])/(hi-lo);
+    tc[i] = t0 + icpt + slope*i + sm; ss += (r[i]-sm)**2;
+  }
+  return {tc, period: slope, jitter: Math.sqrt(ss/n)};
+}
+function keys(p0,p1,p2,p3,u){                    // cubic convolution (a = -0.5), u in [0,1)
+  return p1 + 0.5*u*(p2-p0 + u*(2*p0-5*p1+4*p2-p3 + u*(3*(p1-p2)+p3-p0)));
+}
+function resampleRun(tc, g, a, axis){             // returns {start (µs UTC), data Float32Array}
+  const n = tc.length; if(n < 4) return null;
+  const T0 = Math.ceil(tc[0]/GRID_DT)*GRID_DT, m = Math.floor((tc[n-1]-T0)/GRID_DT) + 1;
+  if(m < 1) return null;
+  const out = new Float32Array(m), v = i => g[3*(a+Math.max(0,Math.min(n-1,i)))+axis];
+  let i = 0;
+  for(let k=0;k<m;k++){
+    const T = T0 + k*GRID_DT;
+    while(i < n-2 && tc[i+1] <= T) i++;
+    const u = (T - tc[i]) / (tc[i+1] - tc[i]);
+    out[k] = keys(v(i-1), v(i), v(i+1), v(i+2), u);
+  }
+  return {start: T0, data: out};
+}
+function btime(dv, o, us){                        // SEED BTIME, 0.1 ms resolution
+  const d = new Date(Math.floor(us/1000)), y = d.getUTCFullYear();
+  const doy = Math.floor((Date.UTC(y, d.getUTCMonth(), d.getUTCDate()) - Date.UTC(y,0,1))/864e5) + 1;
+  dv.setUint16(o, y); dv.setUint16(o+2, doy); dv.setUint8(o+4, d.getUTCHours()); dv.setUint8(o+5, d.getUTCMinutes());
+  dv.setUint8(o+6, d.getUTCSeconds()); dv.setUint8(o+7, 0); dv.setUint16(o+8, Math.round((us % 1e6)/100) % 10000);
+}
+function mseedRecords(sta, cha, start, data, seq){  // -> array of 4096-byte records
+  const REC = 4096, PER = (REC-64)/4, recs = [], ascii = (dv,o,s,len) => { for(let j=0;j<len;j++) dv.setUint8(o+j, (s[j]||" ").charCodeAt(0)); };
+  for(let p=0;p<data.length;p+=PER){
+    const ns = Math.min(PER, data.length-p), buf = new ArrayBuffer(REC), dv = new DataView(buf);
+    ascii(dv,0,String(seq.n++ % 1000000).padStart(6,"0"),6); ascii(dv,6,"D",1); ascii(dv,7," ",1);
+    ascii(dv,8,sta,5); ascii(dv,13,"",2); ascii(dv,15,cha,3); ascii(dv,18,"XD",2);
+    btime(dv, 20, start + p*GRID_DT);
+    dv.setUint16(30, ns); dv.setInt16(32, 625); dv.setInt16(34, -10);          // 625 / 10 = 62.5 Hz
+    dv.setUint8(39, 1); dv.setInt32(40, 0); dv.setUint16(44, 64); dv.setUint16(46, 48);
+    dv.setUint16(48, 1000); dv.setUint16(50, 0); dv.setUint8(52, 4); dv.setUint8(53, 1); dv.setUint8(54, 12);   // float32, big-endian, 2^12
+    for(let j=0;j<ns;j++) dv.setFloat32(64+4*j, data[p+j]);
+    recs.push(buf);
+  }
+  return recs;
+}
+function saveMseed(){
+  const d = gather(RANGES[rangeI][1]);
+  if(!d || d.t.length < 100){ setStatus("nothing to save yet: no samples in this window"); return; }
+  const {t, g} = d;
+  let dsum=0, dn=0; for(let i=1;i<t.length;i++){ const x=t[i]-t[i-1]; if(x>0 && x<48000){ dsum+=x; dn++; } }
+  const fs = dn ? 1e6/(dsum/dn) : 62.5, sta = NODE.split("/").pop().slice(0,5), seq = {n:1};
+  const parts = [[], [], []]; let runs = 0, jit = 0, per = 0, nOut = 0, first = null, last = null;
+  for(const [a,b] of runsOf(t, fs)){
+    if(b - a < 64) continue;                                     // skip scraps shorter than ~1 s
+    const c = cleanTimes(t, a, b); runs++; jit = Math.max(jit, c.jitter); per = c.period;
+    ["BN1","BN2","BNZ"].forEach((cha, ax) => {
+      const r = resampleRun(c.tc, g, a, ax); if(!r) return;
+      parts[ax].push(...mseedRecords(sta, cha, r.start, r.data, seq));
+      if(ax === 2){ nOut += r.data.length; if(first===null) first = r.start; last = r.start + (r.data.length-1)*GRID_DT; }
+    });
+  }
+  if(!nOut){ setStatus("nothing to save: no unbroken stretch longer than 1 s"); return; }
+  const tag = document.getElementById("tag").value.trim().replace(/\.(csv|mseed)$/i, "").replace(/[^A-Za-z0-9_.-]+/g, "_");
+  const stamp = fmtTime(t[0]).replace(/[-:]/g, "").replace(" ", "_") + "-" + fmtTime(t[t.length-1]).slice(11).replace(/:/g, "");
+  const name = NODE.replace(/\//g, "_") + "_" + (tag || stamp) + ".mseed";
+  const url = URL.createObjectURL(new Blob([...parts[0], ...parts[1], ...parts[2]], {type:"application/vnd.fdsn.mseed"}));
+  const el = document.createElement("a"); el.href = url; el.download = name; document.body.appendChild(el); el.click(); el.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 10000);
+  const iso = us => new Date(us/1000).toISOString().replace("T"," ").slice(0,23) + " UTC";
+  setStatus(`saved ${name} · ${iso(first)} → ${iso(last)} · ${nOut.toLocaleString()} samples at 62.5 Hz (from ${(1e6/per).toFixed(3)} Hz) · ${runs} piece${runs===1?"":"s"}` +
+            ` · leftover timestamp wander ${(jit/1000).toFixed(2)} ms rms (NTP; GPS in step 12 brings this to µs)`);
+}
+document.getElementById("mseedBtn").addEventListener("click", saveMseed);
+// read the board's own info (name, calibration, firmware) before the first load, so blocks are scaled right
+(async () => {
+  try {
+    const r = await fetch(URL_ + "/object/" + BUCKET + "/_nodes/" + NODE + ".json", {headers:H, cache:"no-store"});
+    if (r.ok) {
+      NODE_INFO = await r.json();
+      const c = NODE_INFO.cal;
+      if (Array.isArray(c) && c.length === 3 && c.every(v => v > 0.8 && v < 1.2)) {
+        CAL = c; CAL_OK = !c.every(v => v === 1) || !!CAL_TABLE[NODE_BASE];
+        if (c.every(v => v === 1) && CAL_TABLE[NODE_BASE]) { CAL = CAL_TABLE[NODE_BASE]; }
+      }
+    }
+  } catch(e) {}
+  // calibration saved by this page's wizard (xd-raw/_cal/<node>.json). It wins unless the board reports
+  // that it already holds this one or a newer one (cal_id, firmware v3.18+), e.g. typed later on its settings page.
+  try {
+    const r = await fetch(URL_ + "/object/" + BUCKET + "/_cal/" + NODE + ".json", {headers:H, cache:"no-store"});
+    if (r.ok) {
+      const w = await r.json(), c = w.cal;
+      const boardNewer = NODE_INFO && +NODE_INFO.cal_id >= +w.id;
+      if (!boardNewer && Array.isArray(c) && c.length === 3 && c.every(v => v > 0.9 && v < 1.1)) { CAL = c; CAL_OK = true; WEB_CAL = w; }
+    }
+  } catch(e) {}
+  refresh(); setInterval(refresh, 10000);
+})();
+</script>
+</body>
+</html>

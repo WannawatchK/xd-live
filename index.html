@@ -30,6 +30,27 @@ h1{font-size:19px;margin:0}
 .auto select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:4px 8px;margin-left:4px}
 .auto select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ranges button:disabled{opacity:.45;cursor:default}
+.mgbox{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--muted);padding:0 4px}
+.mgbox input{font:inherit;font-size:13px;width:64px;padding:4px 8px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);text-align:right}
+.mgbox input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mgbox.off{opacity:.45}
+/* calibration wizard */
+#calDlg{border:1px solid var(--line);border-radius:14px;padding:0;max-width:640px;width:calc(100% - 24px);color:var(--ink);background:var(--surface)}
+#calDlg::backdrop{background:rgba(22,32,42,.35)}
+.cal{padding:18px 20px 20px;font-size:14px}
+.cal h2{font-size:18px;margin:0 0 4px}.cal p{margin:6px 0;color:var(--muted)}
+.cal .now{font:13px ui-monospace,Menlo,monospace;background:var(--bg);border-radius:10px;padding:8px 10px;margin:10px 0}
+.cal table{border-collapse:collapse;width:100%;margin:8px 0;font-size:13px}
+.cal th,.cal td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left}
+.cal td.num{font-family:ui-monospace,Menlo,monospace;text-align:right}
+.cal tr.cur{background:#E8EFF6}
+.cal .ok{color:#2F7D4F;font-weight:600}.cal .warn{color:#B26A00;font-weight:600}.cal .bad{color:#C62828;font-weight:600}
+.cal .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.cal button{font:inherit;font-size:14px;padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.cal button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.cal button:disabled{opacity:.45;cursor:default}
+.cal .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:8px 0}.cal .bar i{display:block;height:100%;width:0;background:var(--accent)}
+.cal .res{background:var(--bg);border-radius:10px;padding:10px 12px;margin-top:10px}
 .nodes{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;color:var(--muted)}
 .nodes a{color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:3px 10px}
 .nodes a.on{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -44,6 +65,15 @@ h1{font-size:19px;margin:0}
 .live.wait{background:var(--line);color:var(--ink)}
 .stats{display:flex;flex-wrap:wrap;gap:6px 22px;padding:0 16px 10px;font-size:13px;color:var(--muted)}
 .stats b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+/* node status cards (battery, GPS/time, SD, board) from xd-raw/_status/<node>.json */
+.nstat{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;padding:0 16px 12px}
+.nstat .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:13px;color:var(--muted);line-height:1.45}
+.nstat .card h3{margin:0 0 3px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+.nstat .big{font-size:18px;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums}
+.nstat b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.nstat .pill{font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;letter-spacing:.03em;text-transform:none}
+.pill.ok{background:#E3F1E8;color:#2F7D4F}.pill.warn{background:#FBEFD9;color:#8A5300}.pill.bad{background:#FBE2E2;color:#B3261E}.pill.off{background:#E9ECEE;color:#5B6873}
+.nstat .old{grid-column:1/-1;font-size:12px;color:#8A5300}
 .grid{display:grid;grid-template-columns:1.6fr 1fr;gap:10px;padding:0 12px 16px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 6px 2px;min-width:0}
 .card h3{margin:2px 6px 0;font-size:12.5px;font-weight:600;color:var(--muted)}
@@ -58,6 +88,7 @@ h1{font-size:19px;margin:0}
   <div class="ranges" id="ranges" role="group" aria-label="Time range"></div>
   <div class="ranges" id="scale" role="group" aria-label="Signal scale">
     <button type="button" data-s="fixed">±2 g</button><button type="button" data-s="auto">Zoom (mg)</button>
+    <label class="mgbox" id="mgbox" title="Zoom range: type e.g. 1 for ±1 mg. Leave empty for automatic.">±<input id="mgIn" type="number" inputmode="decimal" min="0.01" step="any" placeholder="auto" aria-label="Zoom range in mg (empty = automatic)">mg</label>
   </div>
   <div class="ranges" id="spec" role="group" aria-label="Spectrum scale">
     <button type="button" data-p="log">Spectrum log</button><button type="button" data-p="linear">Spectrum linear</button>
@@ -77,15 +108,31 @@ h1{font-size:19px;margin:0}
   <div class="nodes" id="nodesbar" aria-live="polite"></div>
   <div class="ranges" id="savegrp" role="group" aria-label="Save data">
     <input id="tag" class="tag" type="text" autocomplete="off" spellcheck="false" placeholder="file name, e.g. step5_f5_v0.1" aria-label="File name">
-    <button type="button" id="saveBtn" title="Save the samples shown (Start→Stop window, or the time range) as CSV">Save CSV</button><button type="button" id="mseedBtn" title="Resample the samples shown onto an even 62.5 Hz UTC grid and save as MiniSEED (ObsPy, pyOMA)">Save MiniSEED</button>
+    <button type="button" id="saveBtn" title="Save the samples shown (Start→Stop window, or the time range) as CSV">Save CSV</button><button type="button" id="mseedBtn" title="Resample the samples shown onto an even 62.5 Hz UTC grid and save as MiniSEED (ObsPy, pyOMA)">Save MiniSEED</button><button type="button" id="calBtn" title="6-position gravity calibration with the live data (step 2)">Calibrate</button>
   </div>
   <span class="live" id="live" aria-live="polite">connecting…</span>
 </header>
 <div class="status" id="status">starting…</div>
 <div class="stats" id="stats"></div>
+<div class="nstat" id="nstat" aria-live="polite"></div>
 <div class="grid" id="grid"></div>
+<dialog id="calDlg" aria-labelledby="calTitle"><div class="cal">
+  <h2 id="calTitle">Calibrate <span id="calNode"></span> · 6 positions</h2>
+  <p>Gravity is the reference: each axis must read +1 g pointing straight up and −1 g pointing straight down.
+     Put the box on a firm table, point one axis up, keep it still and press <b>Measure</b> (30 s). Repeat for all 6.
+     The table does not need to be level: flipping on the same spot cancels its tilt.</p>
+  <div class="now" id="calNow">waiting for live data…</div>
+  <div class="bar"><i id="calBar"></i></div>
+  <table><thead><tr><th>Position</th><th>X (g)</th><th>Y (g)</th><th>Z (g)</th><th>still (mg sd)</th><th></th></tr></thead><tbody id="calRows"></tbody></table>
+  <div class="btns">
+    <button type="button" class="primary" id="calMeasure">Measure this position (30 s)</button>
+    <button type="button" id="calReset">Start over</button>
+    <button type="button" id="calClose">Close</button>
+  </div>
+  <div id="calRes"></div>
+</div></dialog>
 <div class="foot">
-  Signal: "±2 g" shows the acceleration itself in g (Z sits near +1 g because of gravity); "Zoom (mg)" applies a zero-phase 0.2 Hz high-pass (removes gravity, drift and slow tilt) and zooms in to see small vibrations. Long ranges show the min–max band of each pixel plus the mean line, so short shocks stay visible.
+  Signal: "±2 g" shows the acceleration itself in g (Z sits near +1 g because of gravity); "Zoom (mg)" applies a zero-phase 0.2 Hz high-pass (removes gravity, drift and slow tilt) and zooms in to see small vibrations; type a number in the ± mg box (e.g. 1 for ±1 mg) to fix the scale, or leave it empty for automatic. Peaks larger than the range run off the top and bottom. Long ranges show the min–max band of each pixel plus the mean line, so short shocks stay visible.
   Spectrum: Welch average over the whole range (65 s pieces = 0.015 Hz resolution, linear detrend, Hann window, half overlap) in µg/√Hz; dashed line = ADXL355 datasheet noise 22.5 µg/√Hz; "Spectrum linear" shows peaks the way single-FFT plots do (tall peaks, floor flattened near zero); "Spectrum log" keeps weak modes and the noise floor visible; dotted line = 15 Hz, top of the mode search band (the chip's own filter cuts off near 15.6 Hz). Labels = up to 5 peaks in 0.3–15 Hz at least 3× above the local floor, refined between bins. A peak is a candidate mode: check it shows on every node and stays put across recordings.
   Start / Stop: Start analyses only data from that moment (older data stays stored, just ignored); Stop freezes the window so you can read the result; Auto-stop stops by itself after the chosen time; All data goes back to the normal time range. While a window is set, the range buttons are ignored. The first 65 s use 16 s spectrum pieces (0.06 Hz), then 65 s pieces (0.015 Hz). The window is kept per node across reloads.
   Save CSV: saves exactly the samples in view (the Start→Stop window, or the selected time range) in the same layout as the step 3/5 lab files (raw LSB x,y,z with #T timing lines), so step3_noise.py and step5_shaker.py read it unchanged. Type a name such as step5_f5_v0.1 so step5_shaker.py knows the frequency and Vpp; empty = node + time.
@@ -111,6 +158,7 @@ const NODE_BASE = NODE.split("/").pop();
 let CAL = CAL_TABLE[NODE_BASE] || [1, 1, 1];
 let CAL_OK = !!CAL_TABLE[NODE_BASE];
 let NODE_INFO = null;          // {node, cal, fw, session, ...} from the board itself (firmware v3.1+)
+let WEB_CAL = null;            // {cal, id, ...} saved by the calibration wizard (xd-raw/_cal/<node>.json)
 const H = {Authorization: "Bearer " + KEY, apikey: KEY};
 const RANGES = [["10 min",600],["30 min",1800],["1 hour",3600],["4 hours",14400],["6 hours",21600],["12 hours",43200],["1 day",86400]];
 const NSEG = 4096;                       // Welch piece, about 65 s at 62.7 Hz
@@ -124,6 +172,8 @@ const saveRec = () => { try{ localStorage.setItem(REC_KEY, JSON.stringify(rec));
 const recEnd = () => rec.start ? (rec.stop || (rec.auto ? rec.start + rec.auto*60e6 : null)) : null;   // null = still open
 const recRunning = () => !!rec.start && (recEnd()===null || Date.now()*1000 < recEnd());
 let scaleMode = (()=>{ try { return localStorage.getItem("xd-scale") || "fixed"; } catch(e){ return "fixed"; } })();
+// Zoom (mg) range typed by the user: ±zoomMg mg, 0 = automatic (fit the data)
+let zoomMg = (()=>{ try { const v = parseFloat(localStorage.getItem("xd-zoom-mg")); return v > 0 ? v : 0; } catch(e){ return 0; } })();
 let rangeI = (()=>{ try { const i = RANGES.findIndex(r=>r[1]===+localStorage.getItem("xd-range-s")); return i<0 ? 0 : i; } catch(e){ return 0; } })();   // saved by seconds, so adding buttons never shifts it
 const blocks = new Map();                // key -> {utc: Float64Array (µs), g: Float32Array(n*3)}
 let approx = false, busy = false;
@@ -220,6 +270,7 @@ function onLive(p){
     const t = p.u0 + p.d[i];
     if(t <= live.last) continue;
     live.t.push(t); live.g.push([p.x[i]/lsb/CAL[0], p.y[i]/lsb/CAL[1], p.z[i]/lsb/CAL[2]]);
+    calFeed(t, p.x[i]/lsb, p.y[i]/lsb, p.z[i]/lsb);        // uncalibrated g for the calibration wizard
     live.last = t;
   }
   const cut = live.last - 15*60e6;                       // keep 15 min
@@ -233,6 +284,177 @@ try{
   sb.channel("xd-live-"+NODE).on("broadcast",{event:"samples"},m=>onLive(m.payload))
     .subscribe(st=>{ if(st==="SUBSCRIBED") liveEl.textContent="waiting for node…"; });
 }catch(e){ liveEl.textContent = "live off ("+e.message+")"; }
+// ---------- calibration wizard (6-position gravity, same maths as adxl355_cal6.ino) ----------
+// Result goes to xd-raw/_cal/<node>.json = {cal:[Sx,Sy,Sz], id:<unix s>, ...}. This page uses it at once;
+// firmware v3.18+ reads it within a minute, stores it on the board and reports it back in _nodes/<node>.json.
+const CAL_POS = ["+X","-X","+Y","-Y","+Z","-Z"];
+const CAL_KEY = "xd-cal-" + NODE;
+let calM = (()=>{ try { return JSON.parse(localStorage.getItem(CAL_KEY)) || {}; } catch(e){ return {}; } })();   // pos -> {m:[x,y,z], sd, tilt, t}
+let calRecent = [];                  // last ~3 s of uncalibrated samples, for the "now" read-out
+let calRun = null;                   // {pos, t0, n, s:[..], q:[..]} while measuring
+let calCheck = null;                 // tilted check measurement
+const CAL_SECS = 30, CAL_MAX_SD_MG = 3, CAL_MAX_TILT = 6;
+function calFeed(t, x, y, z){
+  calRecent.push([t,x,y,z]); const cut = t - 3e6; let k=0; while(k<calRecent.length && calRecent[k][0]<cut) k++; if(k) calRecent.splice(0,k);
+  for (const r of [calRun, calCheck]) if (r && t >= r.t0) { r.n++; for(let a=0;a<3;a++){ const v=[x,y,z][a]; r.s[a]+=v; r.q[a]+=v*v; } r.last = t; }
+}
+function calStats(r){ const m=r.s.map(v=>v/r.n), sd=r.q.map((v,a)=>Math.sqrt(Math.max(0,v/r.n-m[a]*m[a]))*1000); return {m, sd:Math.max(...sd)}; }
+function calPose(m){ let a=0; for(let i=1;i<3;i++) if(Math.abs(m[i])>Math.abs(m[a])) a=i; return (m[a]>=0?"+":"-")+AX[a]; }
+function calTilt(m){ const a="XYZ".indexOf(calPose(m)[1]); const off=Math.hypot(...m.filter((_,i)=>i!==a)); return Math.atan2(off, Math.abs(m[a]))*180/Math.PI; }
+function calSave(){ try{ localStorage.setItem(CAL_KEY, JSON.stringify(calM)); }catch(e){} }
+function calResult(){
+  if (!CAL_POS.every(p=>calM[p])) return null;
+  // up = S·g·cos(tilt) + b, dn = −S·g·cos(tilt') + b. The tilt of each position is known from the other two
+  // axes, so it is taken out (a few iterations) instead of assuming the table was perfectly level.
+  let S=[1,1,1], b=[0,0,0];
+  for (let it=0; it<6; it++){
+    const nS=[], nb=[];
+    for (let a=0;a<3;a++){
+      const along = pos => { const m=calM[pos].m; let o=0; for(let k=0;k<3;k++) if(k!==a){ const v=(m[k]-b[k])/S[k]; o+=v*v; } return Math.sqrt(Math.max(0, 1-o)); };
+      const up=calM["+"+AX[a]].m[a], dn=calM["-"+AX[a]].m[a], cu=along("+"+AX[a]), cd=along("-"+AX[a]);
+      const s_=(up-dn)/(cu+cd); nS.push(s_); nb.push(up - s_*cu);
+    }
+    S=nS; b=nb;
+  }
+  return {S, B: b.map(v=>v*1000)};
+}
+const fmt = (v,d=4) => (v>=0?"+":"") + v.toFixed(d);
+function calPaint(){
+  document.getElementById("calNode").textContent = NODE_BASE;
+  const now = calRecent.length ? calRecent.reduce((acc,r)=>{ for(let a=0;a<3;a++) acc[a]+=r[a+1]/calRecent.length; return acc; },[0,0,0]) : null;
+  const fresh = calRecent.length && (Date.now()*1000 - calRecent[calRecent.length-1][0]) < 5e6;
+  const el = document.getElementById("calNow");
+  if (!fresh) el.innerHTML = "waiting for live data… (the node must be online and the LIVE label lit; it can take up to 20 s after opening the page)";
+  else el.innerHTML = `now: X ${fmt(now[0])} g · Y ${fmt(now[1])} g · Z ${fmt(now[2])} g → position <b>${calPose(now)}</b> up, ${calTilt(now).toFixed(1)}° off the axis` +
+    (calM[calPose(now)] ? " (already measured: measuring again replaces it)" : "");
+  const rows = CAL_POS.map(p=>{ const r=calM[p]; const cur = fresh && calPose(now)===p;
+    const q = !r ? "" : (r.sd>CAL_MAX_SD_MG ? `<span class="bad">moved, redo</span>` : r.tilt>CAL_MAX_TILT ? `<span class="warn">${r.tilt.toFixed(1)}° tilted</span>` : `<span class="ok">✓</span>`);
+    return `<tr class="${cur?"cur":""}"><td><b>${p}</b> up</td>` + (r ? r.m.map(v=>`<td class="num">${fmt(v,5)}</td>`).join("") + `<td class="num">${r.sd.toFixed(2)}</td>` : `<td></td><td></td><td></td><td></td>`) + `<td>${q}</td></tr>`; });
+  document.getElementById("calRows").innerHTML = rows.join("");
+  const mb = document.getElementById("calMeasure");
+  mb.disabled = !fresh || !!calRun || !!calCheck;
+  const bar = document.getElementById("calBar");
+  const run = calRun || calCheck;
+  bar.style.width = run ? Math.min(100, 100*((run.last||run.t0)-run.t0)/(run.secs*1e6)) + "%" : "0%";
+  mb.textContent = calRun ? `measuring ${calRun.pos} up… keep still` : "Measure this position (30 s)";
+  const res = calResult(), out = document.getElementById("calRes");
+  if (!res) { out.innerHTML = `<p>${CAL_POS.filter(p=>calM[p]).length} of 6 positions measured.</p>`; return; }
+  const bad = CAL_POS.some(p=>calM[p].sd>CAL_MAX_SD_MG), odd = res.S.some(v=>v<0.95||v>1.05);
+  const chk = calCheck && calCheck.done ? (()=>{ const st=calStats(calCheck); const before=Math.hypot(...st.m.map((v,a)=>v/CAL[a]))-1, after=Math.hypot(...st.m.map((v,a)=>(v-res.B[a]/1000)/res.S[a]))-1;
+      return `<p>Tilt check: |g| error ${(before*1000).toFixed(2)} mg with the calibration in use now → <b>${(after*1000).toFixed(2)} mg</b> with the new one ${Math.abs(after*1000)<=5?'<span class="ok">✓ (≤ 5 mg)</span>':'<span class="warn">(over 5 mg: redo the positions)</span>'}.</p>`; })() : "";
+  out.innerHTML = `<div class="res"><b>Result</b>
+    <table><thead><tr><th></th><th>X</th><th>Y</th><th>Z</th></tr></thead><tbody>
+    <tr><td>sensitivity S (new)</td>${res.S.map(v=>`<td class="num"><b>${v.toFixed(5)}</b></td>`).join("")}</tr>
+    <tr><td>in use now</td>${CAL.map(v=>`<td class="num">${(+v).toFixed(5)}</td>`).join("")}</tr>
+    <tr><td>offset (mg, info only)</td>${res.B.map(v=>`<td class="num">${fmt(v,2)}</td>`).join("")}</tr></tbody></table>
+    ${bad?'<p class="bad">A position moved during its 30 s: measure it again before applying.</p>':""}
+    ${odd?'<p class="warn">A sensitivity is more than 5 % from 1: check the positions were really up/down.</p>':""}
+    ${chk}
+    <div class="btns"><button type="button" class="primary" id="calApply" ${bad?"disabled":""}>Apply to ${NODE_BASE}</button>
+    <button type="button" id="calChk" ${calCheck&&!calCheck.done?"disabled":""}>Tilt check (10 s, any tilted position)</button></div>
+    <p id="calMsg">${calApplied || "Apply saves it for this node: this page uses it at once, and a board on firmware v3.18+ stores it by itself within a minute (older firmware: type the three S values on its settings page)."}</p></div>`;
+  document.getElementById("calApply").onclick = calApply;
+  document.getElementById("calChk").onclick = ()=>{ calCheck = {t0: Date.now()*1000, n:0, s:[0,0,0], q:[0,0,0], secs:10}; calPaint(); };
+}
+function calTick(){
+  const now = Date.now()*1000;
+  if (calRun && calRun.last && calRun.last - calRun.t0 >= CAL_SECS*1e6) {
+    const st = calStats(calRun);
+    calM[calRun.pos] = {m: st.m, sd: st.sd, tilt: calTilt(st.m), t: Date.now()}; calSave();
+    if (calPose(st.m) !== calRun.pos) delete calM[calRun.pos];   // box was turned during the measurement
+    calRun = null;
+  }
+  if (calCheck && !calCheck.done && calCheck.last && calCheck.last - calCheck.t0 >= 10e6) calCheck.done = true;
+  if ((calRun || (calCheck && !calCheck.done)) && now - ((calRun||calCheck).last || (calRun||calCheck).t0) > 8e6) {   // live data stopped
+    calRun = null; if (calCheck && !calCheck.done) calCheck = null;
+    document.getElementById("calNow").innerHTML = '<span class="bad">Live data stopped, measurement cancelled. Measure again when it is back.</span>';
+    return;
+  }
+  calPaint();
+}
+async function calApply(){
+  const res = calResult(); if (!res) return;
+  const msg = document.getElementById("calMsg");
+  const body = {node: NODE_BASE, cal: res.S.map(v=>+v.toFixed(5)), offset_mg: res.B.map(v=>+v.toFixed(3)),
+                id: Math.floor(Date.now()/1000), at: new Date().toISOString(), by: "web calibration wizard",
+                positions: Object.fromEntries(CAL_POS.map(p=>[p, {m: calM[p].m.map(v=>+v.toFixed(6)), sd_mg: +calM[p].sd.toFixed(3)}]))};
+  try {
+    const r = await fetch(URL_+"/object/"+BUCKET+"/_cal/"+NODE+".json", {method:"POST",
+      headers:Object.assign({"Content-Type":"application/json","x-upsert":"true","cache-control":"no-cache"},H), body: JSON.stringify(body)});
+    if (!r.ok) throw new Error("HTTP "+r.status);
+    CAL = body.cal; CAL_OK = true; WEB_CAL = body;
+    blocks.clear(); live.t.length = 0; live.g.length = 0; live.last = 0;   // re-read the data with the new scaling
+    calApplied = `<span class="ok">Applied ✓</span> ${body.cal.join(" / ")} saved for ${NODE_BASE}. The plots now use it. Firmware v3.18+ stores it on the board within a minute.`;
+    refresh();
+  } catch(e) { calApplied = `<span class="bad">Could not save (${e.message}).</span> Type the values on the board's settings page instead: ${body.cal.join(" / ")}`; }
+  calPaint();
+}
+let calTimer = null, calApplied = "";
+const calDlg = document.getElementById("calDlg");
+document.getElementById("calBtn").onclick = ()=>{ calDlg.showModal(); calPaint(); calTimer = setInterval(calTick, 250); };
+calDlg.addEventListener("close", ()=>{ clearInterval(calTimer); calRun = null; calCheck = null; });
+document.getElementById("calClose").onclick = ()=> calDlg.close();
+document.getElementById("calReset").onclick = ()=>{ if (confirm("Clear the measured positions?")) { calM = {}; calSave(); calCheck = null; calApplied = ""; calPaint(); } };
+document.getElementById("calMeasure").onclick = ()=>{
+  if (!calRecent.length) return;
+  const now = calRecent.reduce((acc,r)=>{ for(let a=0;a<3;a++) acc[a]+=r[a+1]/calRecent.length; return acc; },[0,0,0]);
+  calRun = {pos: calPose(now), t0: calRecent[calRecent.length-1][0] + 1, n:0, s:[0,0,0], q:[0,0,0], secs: CAL_SECS}; calPaint();
+};
+
+// ---------- node status: battery, GPS + time, SD card, board (firmware v3.11+ uploads it every 30 s) ----------
+const esc = v => String(v ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const pill = (cls, txt) => `<span class="pill ${cls}">${esc(txt)}</span>`;
+const ago = s => s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s/60)} min` : s < 172800 ? `${(s/3600).toFixed(1)} h` : `${Math.round(s/86400)} days`;
+async function loadStatus(){
+  const el = document.getElementById("nstat");
+  let st;
+  try {
+    const r = await fetch(URL_ + "/object/" + BUCKET + "/_status/" + NODE + ".json?t=" + Date.now(), {headers:H, cache:"no-store"});
+    if (r.status === 404 || r.status === 400) { el.innerHTML = `<div class="card">No status from ${esc(NODE_BASE)} yet (needs firmware v3.11 or newer; it uploads one every 30 s).</div>`; return; }
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    st = await r.json();
+  } catch(e) { return; }                                  // keep the last cards on a network hiccup
+  const age = Date.now()/1000 - (+st.t || 0);
+  const b = st.battery || {}, g = st.gps || {}, sd = st.sd || {}, bo = st.boot || {};
+  // battery
+  const lvl = b.level || "UNKNOWN";
+  const bcls = {OK:"ok", CHARGING:"ok", LOW:"warn", CRITICAL:"bad", NONE:"off"}[lvl] || "off";
+  const charge = {usb:"no battery reading (USB, or GPIO1 wire open)", charging:"charging", discharging:"discharging", steady:"steady", measuring:"measuring trend…"}[b.charge] || b.charge || "";
+  const bat = b.present === false
+    ? `<div class="big">—</div><div>${esc(charge)}${b.pin_mv != null ? ` · GPIO1 ${Math.round(b.pin_mv)} mV` : ""}</div>`
+    : `<div class="big">${b.v != null ? (+b.v).toFixed(2) + " V" : "—"}${b.pct >= 0 ? ` · ${b.pct} %` : ""}</div><div>${esc(charge)}${b.trend_min ? ` (${b.trend_mv >= 0 ? "+" : ""}${b.trend_mv} mV in ${b.trend_min} min)` : ""}</div>`;
+  const temp = b.temp_c != null ? `<div>pack <b>${(+b.temp_c).toFixed(1)} °C</b> (max ${(+b.temp_max_c).toFixed(1)}) ${b.temp_state && b.temp_state !== "ok" ? pill(b.temp_state === "none" ? "off" : "warn", b.temp_state) : ""}</div>` : "";
+  // GPS + time
+  const fix = g.fix > 0 || g.rmc_valid;
+  const gcls = fix ? "ok" : (g.sentences > 0 ? "warn" : "bad");
+  const gtxt = fix ? `fix · ${g.sats} sats` : (g.sentences > 0 ? `no fix · ${g.sats || 0} sats` : "no GPS data");
+  const src = {gps_pps:"GPS PPS (µs)", gps_holdover:"GPS holdover", internet:"internet (NTP)", none:"no time yet"}[g.time_source] || g.time_source || "?";
+  const gps = `<div class="big">${esc(src)}</div>` +
+    `<div>${g.sentences != null ? `${(+g.sentences).toLocaleString()} sentences` : ""}${g.pps ? ` · PPS ${(+g.pps).toLocaleString()}${g.pps_missing ? `, ${g.pps_missing} missed` : ""}` : " · no PPS yet"}</div>` +
+    (g.pps ? `<div>jitter <b>${(+g.pps_jitter_us).toFixed(2)} µs</b> · ESP clock ${(+g.esp_clock_ppm).toFixed(2)} ppm</div>` : "") +
+    (g.ntp_minus_gps_ms != null ? `<div>NTP − GPS <b>${(+g.ntp_minus_gps_ms).toFixed(1)} ms</b> (${(+g.ntp_minus_gps_min_ms).toFixed(1)} … ${(+g.ntp_minus_gps_max_ms).toFixed(1)})</div>` : "") +
+    (fix && (g.lat || g.lon) ? `<div>${(+g.lat).toFixed(3)}, ${(+g.lon).toFixed(3)} · GPS UTC ${esc(g.utc)}</div>` : (g.utc ? `<div>GPS clock ${esc(g.utc)} UTC</div>` : ""));
+  // SD
+  const scls = sd.mounted ? (sd.errors ? "warn" : "ok") : "bad";
+  const sdc = sd.mounted
+    ? `<div class="big">${(sd.free_mb/1024).toFixed(1)} GB free</div><div>of ${(sd.card_mb/1024).toFixed(1)} GB · <b>${(+sd.blocks).toLocaleString()}</b> blocks this session</div>` +
+      `<div>write ${(+sd.avg_write_ms).toFixed(0)} ms avg, ${(+sd.max_write_ms).toFixed(0)} max${sd.errors ? ` · <b>${sd.errors} errors</b>` : ""}${sd.skipped ? ` · ${sd.skipped} skipped` : ""}</div>`
+    : `<div class="big">not mounted</div><div>${sd.why ? esc(String(sd.why).replace(/_/g, " ")) : "check the card is fully in, and the 6-wire cable"}</div>`;
+  // board
+  const rcls = {brownout:"bad", crash:"bad", watchdog:"bad"}[bo.reset] ? "bad" : "ok";
+  const board = `<div class="big">${esc(st.fw || "?")}</div>` +
+    (bo.reset ? `<div>last start: ${pill(rcls, bo.reset.replace(/_/g, " "))}${bo.uptime_s != null ? ` · up ${ago(+bo.uptime_s)}` : ""}</div>` : "") +
+    (NODE_INFO && NODE_INFO.session ? `<div>session ${esc(NODE_INFO.session)}</div>` : "") +
+    `<div>calibration ${CAL.map(v => (+v).toFixed(4)).join(" / ")}${WEB_CAL ? " (web)" : ""}</div>`;
+  el.innerHTML =
+    (age > 120 ? `<div class="old">⚠ last status ${ago(age)} ago: the node may be off, asleep or offline. Values below are from then.</div>` : "") +
+    `<div class="card"><h3>Battery ${pill(bcls, lvl)}</h3>${bat}${temp}</div>` +
+    `<div class="card"><h3>GPS · time ${pill(gcls, gtxt)}</h3>${gps}</div>` +
+    `<div class="card"><h3>SD card ${pill(scls, sd.mounted ? (sd.errors ? "errors" : "recording") : "off")}</h3>${sdc}</div>` +
+    `<div class="card"><h3>Board ${pill(age > 120 ? "warn" : "ok", age > 120 ? "silent" : `updated ${ago(Math.max(0, age))} ago`)}</h3>${board}</div>`;
+}
+loadStatus(); setInterval(loadStatus, 15000);
+
 async function heartbeat(){                               // tell the node someone is watching (for the next 90 s)
   try{
     await fetch(URL_+"/object/"+BUCKET+"/_live/"+NODE+".json",{method:"POST",
@@ -440,7 +662,9 @@ function draw(){
       traces=[{x:px,y:py,type:"scatter",mode:"lines",line:{width:0},fill:"toself",fillcolor:COL[k]+"55",hoverinfo:"skip"},
               {x:xs,y:av,type:"scatter",mode:"lines",line:{width:1,color:COL[k]},hoverinfo:"x+y",connectgaps:false}];
     }
-    const ya = fixed ? {gridcolor:LINE,zeroline:true,zerolinecolor:LINE,range:[-2.2,2.2],tickvals:[-2,-1,0,1,2],fixedrange:true} : {gridcolor:LINE,zeroline:false};
+    const ya = fixed ? {gridcolor:LINE,zeroline:true,zerolinecolor:LINE,range:[-2.2,2.2],tickvals:[-2,-1,0,1,2],fixedrange:true}
+             : zoomMg > 0 ? {gridcolor:LINE,zeroline:true,zerolinecolor:LINE,range:[-zoomMg,zoomMg],fixedrange:true,autorange:false}
+             : {gridcolor:LINE,zeroline:false,autorange:true};
     Plotly.react("pt"+k, traces, Object.assign({}, base, {xaxis:{gridcolor:LINE,range:xr,type:"date"}, yaxis:ya}), cfg);
   }
   const every = recRunning() ? 2 : {600:2,1800:3,3600:5,14400:15,21600:20,43200:30,86400:60}[W];
@@ -475,8 +699,23 @@ RANGES.forEach(([lbl],i)=>{ const b=document.createElement("button"); b.type="bu
 function paintRanges(){ [...rb.children].forEach((b,i)=>{ b.classList.toggle("on",i===rangeI); b.setAttribute("aria-pressed",i===rangeI); }); }
 paintRanges();
 const sc = document.getElementById("scale");
-function paintScale(){ [...sc.children].forEach(b=>{ const on=b.dataset.s===scaleMode; b.classList.toggle("on",on); b.setAttribute("aria-pressed",on); }); }
-[...sc.children].forEach(b=>b.addEventListener("click",()=>{ scaleMode=b.dataset.s; try{localStorage.setItem("xd-scale",scaleMode)}catch(e){}; paintScale(); draw(); }));
+const mgIn = document.getElementById("mgIn"), mgBox = document.getElementById("mgbox");
+function paintScale(){
+  sc.querySelectorAll("button").forEach(b=>{ const on=b.dataset.s===scaleMode; b.classList.toggle("on",on); b.setAttribute("aria-pressed",on); });
+  mgBox.classList.toggle("off", scaleMode!=="auto");
+}
+sc.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{ scaleMode=b.dataset.s; try{localStorage.setItem("xd-scale",scaleMode)}catch(e){}; paintScale(); draw(); }));
+if (zoomMg > 0) mgIn.value = zoomMg;
+function setZoomMg(){
+  const v = parseFloat(mgIn.value);
+  zoomMg = v > 0 ? v : 0;
+  if (!(v > 0)) mgIn.value = "";
+  try { localStorage.setItem("xd-zoom-mg", zoomMg || ""); } catch(e){}
+  if (scaleMode !== "auto") { scaleMode = "auto"; try{localStorage.setItem("xd-scale",scaleMode)}catch(e){} }   // typing a range switches to Zoom
+  paintScale(); draw();
+}
+mgIn.addEventListener("change", setZoomMg);
+mgIn.addEventListener("keydown", e=>{ if (e.key==="Enter") { e.preventDefault(); mgIn.blur(); setZoomMg(); } });
 paintScale();
 const spb = document.getElementById("spec");
 function paintSpec(){ [...spb.children].forEach(b=>{ const on=b.dataset.p===specMode; b.classList.toggle("on",on); b.setAttribute("aria-pressed",on); }); }
@@ -696,6 +935,16 @@ document.getElementById("mseedBtn").addEventListener("click", saveMseed);
         CAL = c; CAL_OK = !c.every(v => v === 1) || !!CAL_TABLE[NODE_BASE];
         if (c.every(v => v === 1) && CAL_TABLE[NODE_BASE]) { CAL = CAL_TABLE[NODE_BASE]; }
       }
+    }
+  } catch(e) {}
+  // calibration saved by this page's wizard (xd-raw/_cal/<node>.json). It wins unless the board reports
+  // that it already holds this one or a newer one (cal_id, firmware v3.18+), e.g. typed later on its settings page.
+  try {
+    const r = await fetch(URL_ + "/object/" + BUCKET + "/_cal/" + NODE + ".json", {headers:H, cache:"no-store"});
+    if (r.ok) {
+      const w = await r.json(), c = w.cal;
+      const boardNewer = NODE_INFO && +NODE_INFO.cal_id >= +w.id;
+      if (!boardNewer && Array.isArray(c) && c.length === 3 && c.every(v => v > 0.9 && v < 1.1)) { CAL = c; CAL_OK = true; WEB_CAL = w; }
     }
   } catch(e) {}
   refresh(); setInterval(refresh, 10000);
